@@ -103,6 +103,9 @@ input,button,textarea{color:inherit;}
 .tab.active{background:var(--accent); color:var(--accent-ink);}
 
 .datebar{display:flex; align-items:center; gap:10px;}
+.datefield{position:relative; flex:1; min-width:0; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-sm); height:46px; display:flex; align-items:center; justify-content:center;}
+.datefield .df-text{font-size:17px; font-weight:600; color:var(--ink); pointer-events:none;}
+.datefield input[type=date]{position:absolute; inset:0; width:100%; height:100%; opacity:0; border:0; font-size:16px; cursor:pointer;}
 .datebar input[type=date]{flex:1; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-sm); padding:9px 10px; font-size:16px; font-family:var(--font-body); color:var(--ink);}
 .smallbtn{border:1px solid var(--border); background:var(--surface); border-radius:999px; padding:8px 13px; font-size:12.5px; font-weight:600; cursor:pointer; white-space:nowrap;}
 .smallbtn:active{background:var(--surface-2);}
@@ -634,7 +637,7 @@ async function renderAttendance(gid, tab){
     attRecordsCache = Object.assign({}, rec.records||{});
     const counts={P:0,A:0,T:0,J:0};
     Object.values(attRecordsCache).forEach(v=>{ if(counts[v]!=null) counts[v]++; });
-    html.push('<div class="datebar"><input type="date" id="attDateInput" value="'+esc(attDate)+'"></div>');
+    html.push('<div class="datebar">'+dateField('attDateInput',attDate)+'</div>');
     const evsHoy=(g.evaluaciones||[]).filter(e=>e.fecha===attDate);
     if(evsHoy.length) html.push('<div class="eval-aviso">📝 Este día hay evaluación: '+evsHoy.map(e=>esc(evalLabel(g,e))+(e.eje==null?'':' (Eje '+(e.eje+1)+')')).join(', ')+'. Las ausencias de hoy se marcan en la tabla de notas.</div>');
     html.push('<div class="att-summary-row">'+
@@ -686,6 +689,18 @@ async function renderAttendance(gid, tab){
 }
 
 function subj(g){ return (g.subject||'').replace('FORMACIÓN PARA LA VIDA Y EL TRABAJO','FVT'); }
+function fmtFechaLarga(iso){
+  if(!iso) return 'Elegir fecha';
+  const p=iso.split('-'); if(p.length!==3) return iso;
+  const dias=['dom','lun','mar','mié','jue','vie','sáb'];
+  const d=new Date(+p[0], +p[1]-1, +p[2]);
+  return dias[d.getDay()]+' '+p[2]+'/'+p[1]+'/'+p[0];
+}
+// Fecha siempre día/mes/año (el selector nativo usa la región del dispositivo, y en iOS puede salir mes/día).
+function dateField(id,value){
+  return '<div class="datefield"><span class="df-text">'+esc(fmtFechaLarga(value))+'</span>'+
+    '<input type="date" id="'+id+'" value="'+esc(value||'')+'"></div>';
+}
 function fmtFechaCorta(iso){
   if(!iso) return 'sin fecha';
   const p=iso.split('-'); return p.length===3 ? (p[2]+'/'+p[1]) : iso;
@@ -702,7 +717,7 @@ function renderEvalEditor(g){
   const esUltima=g.evaluaciones[g.evaluaciones.length-1]===ev;
   return '<div class="card eval-editor"><div class="card-title">Evaluación '+esc(evalLabel(g,ev))+'</div>'+
     '<label class="ee-l">Eje<select id="eeEje">'+opts+'</select></label>'+
-    '<label class="ee-l">Fecha de la evaluación<input type="date" id="eeFecha" value="'+esc(ev.fecha||'')+'"></label>'+
+    '<label class="ee-l">Fecha de la evaluación'+dateField('eeFecha',ev.fecha)+'</label>'+
     '<div class="ee-btns"><button class="primarybtn" id="eeSave">Guardar</button>'+
     '<button class="ghostbtn" id="eeCancel">Cancelar</button>'+
     (esUltima?'<button class="ghostbtn" id="eeDelete" style="margin-left:auto;">Eliminar</button>':'')+'</div></div>';
@@ -1116,6 +1131,7 @@ document.addEventListener('click', function(e){
 });
 
 document.addEventListener('change', function(e){
+  if(e.target.type==='date'){ const t=e.target.parentNode&&e.target.parentNode.querySelector('.df-text'); if(t) t.textContent=fmtFechaLarga(e.target.value); }
   if(e.target.hasAttribute('data-rename')){
     const sid=e.target.getAttribute('data-rename');
     const g=Store.getGroup(route.gid);
