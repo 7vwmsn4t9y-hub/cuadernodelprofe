@@ -209,6 +209,8 @@ input,button,textarea{color:inherit;}
 .eval-aviso{background:var(--warn-soft); color:var(--warn); border:1px solid var(--warn); border-radius:var(--radius-sm); padding:10px 12px; font-size:13.5px; font-weight:600;}
 .tabla-notas td input.aus{border-color:var(--warn); border-style:dashed;}
 .tabla-notas td input.aus::placeholder{color:var(--warn); font-weight:700;}
+.pend-btn{border:1px solid var(--warn); cursor:pointer; font-family:inherit;}
+.pend-btn.on{background:var(--warn); color:#fff;}
 .eje-resumen{display:flex; gap:6px; flex-wrap:wrap;}
 .hint{font-size:11.5px; color:var(--ink-faint);}
 .eval-editor{gap:10px;}
@@ -496,9 +498,10 @@ let attDate=todayISO();
 let attRecordsCache={};
 let quickEval=null;
 let editEvalId=null;
+let soloPend=false;
 let toastTimer=null;
 
-function nav(r){ if(r && r.today) attDate=todayISO(); route=r; searchQ=''; render(); window.scrollTo(0,0); }
+function nav(r){ if(r && r.today) attDate=todayISO(); if(!r || r.gid!==route.gid) soloPend=false; route=r; searchQ=''; render(); window.scrollTo(0,0); }
 function toast(msg){
   const t=document.getElementById('toast');
   t.textContent=msg; t.classList.add('show');
@@ -707,7 +710,9 @@ function fmtFechaCorta(iso){
 }
 function ejeResumenHtml(g){
   const ok=g.students.filter(st=>studentEjesAprobados(g,st)===EJES_N).length;
-  return '<div class="eje-resumen"><span class="pill '+(ok===g.students.length&&ok>0?'good':'faint')+'">4 ejes aprobados: '+ok+'/'+g.students.length+'</span></div>';
+  const pend=g.students.filter(st=>pendientesRendir(g,st).length).length;
+  return '<div class="eje-resumen"><span class="pill '+(ok===g.students.length&&ok>0?'good':'faint')+'">4 ejes aprobados: '+ok+'/'+g.students.length+'</span>'+
+    (pend||soloPend?'<button class="pill warn pend-btn'+(soloPend?' on':'')+'" id="soloPendBtn">'+(soloPend?'✓ ':'')+'Pendientes de rendir: '+pend+'</button>':'')+'</div>';
 }
 function renderEvalEditor(g){
   const ev=(g.evaluaciones||[]).find(e=>e.id===editEvalId);
@@ -732,6 +737,10 @@ async function cargarAsistenciaEvaluaciones(gid){
     const rec=await Store.getAttendance(gid, ev.fecha);
     attFechaCache[k]=(rec&&rec.records)||{};
   }
+}
+// Evaluaciones que el alumno todavía debe rendir: faltó ese día y no tiene nota cargada.
+function pendientesRendir(g,st){
+  return (g.evaluaciones||[]).filter(e=>e.fecha && ausenteEseDia(g.id,st,e) && getNota(st,e.id).n==null);
 }
 function tomoAsistencia(gid,fecha){ const r=attFechaCache[gid+'|'+fecha]; return !!(r && Object.keys(r).length); }
 function ausenteEseDia(gid,st,ev){ const r=ev.fecha&&attFechaCache[gid+'|'+ev.fecha]; return !!(r && r[st.id]==='A'); }
@@ -761,7 +770,7 @@ function renderNotas(gid, tab){
     html.push('<div style="display:flex; gap:8px; align-items:center;"><button class="ghostbtn" id="addEvalBtn">+ Evaluación</button>'+
       '<span class="hint">Tocá E1, E2… para asignarle eje y fecha a esa evaluación. El orden no cambia.</span></div>');
     html.push(renderSearch('Buscar alumno…'));
-    const students=filterStudents(g.students);
+    const students=filterStudents(g.students).filter(st=>!soloPend||pendientesRendir(g,st).length);
     if(!evs.length){ html.push('<div class="empty-state">Todavía no hay evaluaciones. Agregá una con “+ Evaluación”.</div>'); }
     else {
       let head1='<th class="sticky-col"></th>', head2='<th class="sticky-col">Alumno</th>';
@@ -793,7 +802,7 @@ function renderNotas(gid, tab){
       if(!quickEval || !evs.some(e=>e.id===quickEval)) quickEval=evs[0].id;
       html.push('<div class="tabs" style="overflow-x:auto;">'+evs.map(e=>'<button class="tab'+(quickEval===e.id?' active':'')+'" data-quickeval="'+esc(e.id)+'">'+esc(evalLabel(g,e))+(e.eje==null?'':' · Eje '+(e.eje+1))+'</button>').join('')+'</div>');
       html.push(renderSearch('Buscar alumno…'));
-      const students=filterStudents(g.students);
+      const students=filterStudents(g.students).filter(st=>!soloPend||pendientesRendir(g,st).length);
       html.push('<div class="roster">');
       students.forEach(st=>{
         const ev=getNota(st,quickEval);
@@ -811,7 +820,7 @@ function renderNotas(gid, tab){
     }
   } else {
     html.push(renderSearch('Buscar alumno…'));
-    const students=filterStudents(g.students);
+    const students=filterStudents(g.students).filter(st=>!soloPend||pendientesRendir(g,st).length);
     html.push('<div class="roster">');
     students.forEach(st=>{
       const ap=studentEjesAprobados(g,st);
@@ -822,7 +831,7 @@ function renderNotas(gid, tab){
       else if(tones.includes('warn')) tone='warn';
       const dots=tones.map(t=>'<span class="dot dot-'+t+'"></span>').join('');
       html.push('<div class="notas-row" data-nav="'+esc(JSON.stringify({view:'student',gid:gid,sid:st.id}))+'">'+
-        '<div class="nr-name">'+esc(st.name)+'</div><div class="eje-dots">'+dots+'</div><span class="pill '+tone+'">'+esc(label)+'</span>'+ICONS.chev+'</div>');
+        '<div class="nr-name">'+esc(st.name)+(()=>{ const pr=pendientesRendir(g,st); return pr.length?' <span class="pill warn">Debe '+pr.map(e=>esc(evalLabel(g,e))).join(', ')+'</span>':''; })()+'</div><div class="eje-dots">'+dots+'</div><span class="pill '+tone+'">'+esc(label)+'</span>'+ICONS.chev+'</div>');
     });
     html.push('</div>');
     if(students.length===0) html.push('<div class="empty-state">Sin resultados.</div>');
@@ -853,6 +862,9 @@ function renderStudent(gid,sid){
   html.push(renderTopbar('Alumno', subj(g), {view:'notas',gid:gid,tab:'list'}));
   html.push('<div class="content">');
   html.push('<div class="student-header"><h2>'+esc(s.name)+'</h2><div class="sh-sub">'+esc(g.curso)+' '+esc(g.division)+' · '+esc(subj(g))+'</div></div>');
+
+  const prs=pendientesRendir(g,s);
+  if(prs.length) html.push('<div class="eval-aviso">Pendiente de rendir: '+prs.map(e=>esc(evalLabel(g,e))+(e.eje==null?'':' (Eje '+(e.eje+1)+')')+' · faltó el '+esc(fmtFechaCorta(e.fecha))).join(' · ')+'. Cargá la nota cuando rinda.</div>');
 
   for(let ei=0; ei<EJES_N; ei++){
     const est=ejeStatus(g,s,ei);
@@ -1025,6 +1037,7 @@ document.addEventListener('click', function(e){
   if(qv){ quickEval=qv.getAttribute('data-quickeval'); render(); return; }
   const ee=e.target.closest('[data-editeval]');
   if(ee){ editEvalId=ee.getAttribute('data-editeval'); render(); return; }
+  if(e.target.closest('#soloPendBtn')){ soloPend=!soloPend; render(); return; }
   if(e.target.id==='addEvalBtn'){
     const g=Store.getGroup(route.gid); if(!g) return;
     const id='ev'+Date.now();
