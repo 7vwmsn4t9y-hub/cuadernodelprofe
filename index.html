@@ -103,6 +103,9 @@ input,button,textarea{color:inherit;}
 .tab.active{background:var(--accent); color:var(--accent-ink);}
 
 .datebar{display:flex; align-items:center; gap:10px;}
+.datefield{position:relative; flex:1; min-width:0; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-sm); height:46px; display:flex; align-items:center; justify-content:center;}
+.datefield .df-text{font-size:17px; font-weight:600; color:var(--ink); pointer-events:none;}
+.datefield input[type=date]{position:absolute; inset:0; width:100%; height:100%; opacity:0; border:0; font-size:16px; cursor:pointer;}
 .datebar input[type=date]{flex:1; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-sm); padding:9px 10px; font-size:16px; font-family:var(--font-body); color:var(--ink);}
 .smallbtn{border:1px solid var(--border); background:var(--surface); border-radius:999px; padding:8px 13px; font-size:12.5px; font-weight:600; cursor:pointer; white-space:nowrap;}
 .smallbtn:active{background:var(--surface-2);}
@@ -203,6 +206,9 @@ input,button,textarea{color:inherit;}
 
 .main-tabs{align-self:stretch;}
 .main-tabs .tab{flex:1; text-align:center;}
+.eval-aviso{background:var(--warn-soft); color:var(--warn); border:1px solid var(--warn); border-radius:var(--radius-sm); padding:10px 12px; font-size:13.5px; font-weight:600;}
+.tabla-notas td input.aus{border-color:var(--warn); border-style:dashed;}
+.tabla-notas td input.aus::placeholder{color:var(--warn); font-weight:700;}
 .eje-resumen{display:flex; gap:6px; flex-wrap:wrap;}
 .hint{font-size:11.5px; color:var(--ink-faint);}
 .eval-editor{gap:10px;}
@@ -431,6 +437,7 @@ const Store=(function(){
   }
   async function saveAttendance(gid,date,records){
     const payload={date:date, records:records, updatedAt:new Date().toISOString()};
+    delete attFechaCache[gid+'|'+date];
     try{ await setDoc(attDocRef(gid,date), payload); }catch(e){ console.error('save attendance failed', e); }
   }
   async function listAttendance(gid){
@@ -630,7 +637,9 @@ async function renderAttendance(gid, tab){
     attRecordsCache = Object.assign({}, rec.records||{});
     const counts={P:0,A:0,T:0,J:0};
     Object.values(attRecordsCache).forEach(v=>{ if(counts[v]!=null) counts[v]++; });
-    html.push('<div class="datebar"><input type="date" id="attDateInput" value="'+esc(attDate)+'"></div>');
+    html.push('<div class="datebar">'+dateField('attDateInput',attDate)+'</div>');
+    const evsHoy=(g.evaluaciones||[]).filter(e=>e.fecha===attDate);
+    if(evsHoy.length) html.push('<div class="eval-aviso">📝 Este día hay evaluación: '+evsHoy.map(e=>esc(evalLabel(g,e))+(e.eje==null?'':' (Eje '+(e.eje+1)+')')).join(', ')+'. Las ausencias de hoy se marcan en la tabla de notas.</div>');
     html.push('<div class="att-summary-row">'+
       '<span class="chip p">P '+counts.P+'</span><span class="chip a">A '+counts.A+'</span>'+
       '</div>');
@@ -680,6 +689,18 @@ async function renderAttendance(gid, tab){
 }
 
 function subj(g){ return (g.subject||'').replace('FORMACIÓN PARA LA VIDA Y EL TRABAJO','FVT'); }
+function fmtFechaLarga(iso){
+  if(!iso) return 'Elegir fecha';
+  const p=iso.split('-'); if(p.length!==3) return iso;
+  const dias=['dom','lun','mar','mié','jue','vie','sáb'];
+  const d=new Date(+p[0], +p[1]-1, +p[2]);
+  return dias[d.getDay()]+' '+p[2]+'/'+p[1]+'/'+p[0];
+}
+// Fecha siempre día/mes/año (el selector nativo usa la región del dispositivo, y en iOS puede salir mes/día).
+function dateField(id,value){
+  return '<div class="datefield"><span class="df-text">'+esc(fmtFechaLarga(value))+'</span>'+
+    '<input type="date" id="'+id+'" value="'+esc(value||'')+'"></div>';
+}
 function fmtFechaCorta(iso){
   if(!iso) return 'sin fecha';
   const p=iso.split('-'); return p.length===3 ? (p[2]+'/'+p[1]) : iso;
@@ -696,14 +717,27 @@ function renderEvalEditor(g){
   const esUltima=g.evaluaciones[g.evaluaciones.length-1]===ev;
   return '<div class="card eval-editor"><div class="card-title">Evaluación '+esc(evalLabel(g,ev))+'</div>'+
     '<label class="ee-l">Eje<select id="eeEje">'+opts+'</select></label>'+
-    '<label class="ee-l">Fecha de la evaluación<input type="date" id="eeFecha" value="'+esc(ev.fecha||'')+'"></label>'+
+    '<label class="ee-l">Fecha de la evaluación'+dateField('eeFecha',ev.fecha)+'</label>'+
     '<div class="ee-btns"><button class="primarybtn" id="eeSave">Guardar</button>'+
     '<button class="ghostbtn" id="eeCancel">Cancelar</button>'+
     (esUltima?'<button class="ghostbtn" id="eeDelete" style="margin-left:auto;">Eliminar</button>':'')+'</div></div>';
 }
+let attFechaCache={}; // 'gid|fecha' -> records (asistencia de los días de evaluación)
+async function cargarAsistenciaEvaluaciones(gid){
+  const g=Store.getGroup(gid); if(!g) return;
+  for(const ev of (g.evaluaciones||[])){
+    if(!ev.fecha) continue;
+    const k=gid+'|'+ev.fecha;
+    if(attFechaCache[k]) continue;
+    const rec=await Store.getAttendance(gid, ev.fecha);
+    attFechaCache[k]=(rec&&rec.records)||{};
+  }
+}
+function tomoAsistencia(gid,fecha){ const r=attFechaCache[gid+'|'+fecha]; return !!(r && Object.keys(r).length); }
+function ausenteEseDia(gid,st,ev){ const r=ev.fecha&&attFechaCache[gid+'|'+ev.fecha]; return !!(r && r[st.id]==='A'); }
 function gradeClass(v){ return v==null?'':(v>=7?' g-ok':' g-bad'); }
-function tablaCell(sid,evId,field,val,enabled){
-  return '<input type="number" min="1" max="10" inputmode="numeric" class="'+gradeClass(val).trim()+'" '+(enabled?'':'disabled ')+
+function tablaCell(sid,evId,field,val,enabled,aus){
+  return '<input type="number" min="1" max="10" inputmode="numeric" class="'+(gradeClass(val)+(aus?' aus':'')).trim()+'" '+(aus&&val==null?'placeholder="Aus" ':'')+(aus?'title="Faltó ese día" ':'')+(enabled?'':'disabled ')+
     'data-grade="1" data-sid="'+esc(sid)+'" data-eval="'+esc(evId)+'" data-f="'+field+'" value="'+(val==null?'':val)+'" title="'+field.toUpperCase()+'">';
 }
 
@@ -733,7 +767,7 @@ function renderNotas(gid, tab){
       let head1='<th class="sticky-col"></th>', head2='<th class="sticky-col">Alumno</th>';
       let cols='<col class="c-nm">';
       evs.forEach(ev=>{
-        head1+='<th colspan="3" class="eval-head" data-editeval="'+esc(ev.id)+'" title="Tocá para asignar eje y fecha"><div class="eh-name">'+esc(evalLabel(g,ev))+' ▾</div><div class="eh-eje">'+(ev.eje==null?'sin eje':'Eje '+(ev.eje+1))+'</div><div class="eh-date">'+esc(fmtFechaCorta(ev.fecha))+'</div></th>';
+        head1+='<th colspan="3" class="eval-head" data-editeval="'+esc(ev.id)+'" title="Tocá para asignar eje y fecha"><div class="eh-name">'+esc(evalLabel(g,ev))+' ▾</div><div class="eh-eje">'+(ev.eje==null?'sin eje':'Eje '+(ev.eje+1))+'</div><div class="eh-date">'+esc(fmtFechaCorta(ev.fecha))+(ev.fecha&&tomoAsistencia(gid,ev.fecha)?' · '+g.students.filter(x=>ausenteEseDia(gid,x,ev)).length+' aus.':'')+'</div></th>';
         head2+='<th>N</th><th>R1</th><th>R2</th>';
         cols+='<col class="c-n"><col class="c-n"><col class="c-n">';
       });
@@ -745,7 +779,7 @@ function renderNotas(gid, tab){
           const nt=getNota(st,ev.id);
           const r1ok=nt.n!=null && nt.n<7, r2ok=r1ok && nt.r1!=null && nt.r1<7;
           const vs=evalStatus(nt);
-          body+='<td class="c-'+vs.tone+'">'+tablaCell(st.id,ev.id,'n',nt.n,true)+'</td><td>'+tablaCell(st.id,ev.id,'r1',nt.r1,r1ok)+'</td><td>'+tablaCell(st.id,ev.id,'r2',nt.r2,r2ok)+'</td>';
+          body+='<td class="c-'+vs.tone+'">'+tablaCell(st.id,ev.id,'n',nt.n,true,ausenteEseDia(gid,st,ev))+'</td><td>'+tablaCell(st.id,ev.id,'r1',nt.r1,r1ok)+'</td><td>'+tablaCell(st.id,ev.id,'r2',nt.r2,r2ok)+'</td>';
         });
         const dots=[0,1,2,3].map(ei=>{ const es=ejeStatus(g,st,ei); return '<span class="dot dot-'+es.tone+'" title="Eje '+(ei+1)+': '+esc(es.label)+'"></span>'; }).join('');
         body+='<td class="ejes-cell"><div class="eje-dots">'+dots+'</div></td></tr>';
@@ -830,7 +864,7 @@ function renderStudent(gid,sid){
       const vs=evalStatus(ev);
       const showR1 = ev.n!=null && ev.n<7;
       const showR2 = showR1 && ev.r1!=null && ev.r1<7;
-      html.push('<div class="nota"><div class="nota-label">'+esc(evalLabel(g,e))+'<br><span class="hint">'+esc(fmtFechaCorta(e.fecha))+'</span></div>'+
+      html.push('<div class="nota"><div class="nota-label">'+esc(evalLabel(g,e))+'<br><span class="hint">'+esc(fmtFechaCorta(e.fecha))+(ausenteEseDia(gid,s,e)?' · faltó ese día':'')+'</span></div>'+
         notaField(sid,e.id,'n',ev.n)+
         (showR1?notaField(sid,e.id,'r1',ev.r1):'')+
         (showR2?notaField(sid,e.id,'r2',ev.r2):'')+
@@ -945,8 +979,8 @@ async function render(){
   if(route.view==='home') html=renderHome();
   else if(route.view==='group') html=await renderAttendance(route.gid,'take');
   else if(route.view==='attendance') html=await renderAttendance(route.gid, route.tab||'take');
-  else if(route.view==='notas') html=renderNotas(route.gid, route.tab||'tabla');
-  else if(route.view==='student') html=renderStudent(route.gid,route.sid);
+  else if(route.view==='notas'){ await cargarAsistenciaEvaluaciones(route.gid); html=renderNotas(route.gid, route.tab||'tabla'); }
+  else if(route.view==='student'){ await cargarAsistenciaEvaluaciones(route.gid); html=renderStudent(route.gid,route.sid); }
   else if(route.view==='manage') html=renderManage(route.gid);
   else if(route.view==='backup') html=renderBackup();
   else html=renderHome();
@@ -1097,6 +1131,7 @@ document.addEventListener('click', function(e){
 });
 
 document.addEventListener('change', function(e){
+  if(e.target.type==='date'){ const t=e.target.parentNode&&e.target.parentNode.querySelector('.df-text'); if(t) t.textContent=fmtFechaLarga(e.target.value); }
   if(e.target.hasAttribute('data-rename')){
     const sid=e.target.getAttribute('data-rename');
     const g=Store.getGroup(route.gid);
