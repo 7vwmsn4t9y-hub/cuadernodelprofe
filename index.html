@@ -196,6 +196,30 @@ input,button,textarea{color:inherit;}
 .google-btn:active{background:#f8f9fa;}
 .google-btn:disabled{opacity:.6;}
 @media (prefers-reduced-motion:reduce){ *{transition:none !important;} }
+
+.eje-resumen{display:flex; gap:6px; flex-wrap:wrap;}
+.hint{font-size:11.5px; color:var(--ink-faint);}
+.eval-editor{gap:10px;}
+.ee-l{display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--ink-muted);}
+.ee-l input,.ee-l select{border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface-2); color:var(--ink); font-size:16px; padding:9px 10px;}
+.ee-btns{display:flex; gap:8px; flex-wrap:wrap;}
+.tabla-wrap{overflow:auto; max-height:70vh; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface); -webkit-overflow-scrolling:touch;}
+.tabla-notas{border-collapse:separate; border-spacing:0; font-size:13px;}
+.tabla-notas th,.tabla-notas td{padding:3px 2px; text-align:center; border-bottom:1px solid var(--border);}
+.tabla-notas thead th{position:sticky; top:0; background:var(--surface-2); z-index:2; font-size:11px; color:var(--ink-muted);}
+.tabla-notas thead tr:nth-child(2) th{top:62px;}
+.tabla-notas .sticky-col{position:sticky; left:0; background:var(--surface); z-index:1; text-align:left; min-width:150px; max-width:190px; padding:4px 8px; border-right:1px solid var(--border);}
+.tabla-notas thead .sticky-col{z-index:3; background:var(--surface-2);}
+.tabla-notas td.nm{white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; font-weight:500;}
+.tabla-notas .eval-head{cursor:pointer; min-width:132px; border-left:1px solid var(--border); height:56px;}
+.tabla-notas .eh-eje{font-size:10px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--accent);}
+.tabla-notas .eh-name{font-size:12px; color:var(--ink);}
+.tabla-notas .eh-date{font-size:10.5px; color:var(--ink-faint);}
+.tabla-notas td input{width:38px; height:32px; text-align:center; border:1px solid var(--border); border-radius:6px; background:var(--surface-2); color:var(--ink); font-size:15px;}
+.tabla-notas td input:disabled{opacity:.35; background:transparent; border-color:transparent;}
+.tabla-notas td.c-good input:first-child{border-color:var(--good);}
+.tabla-notas td.c-bad input:first-child{border-color:var(--bad);}
+@media (min-width:760px){ #app{max-width:1200px;} }
 </style>
 <div id="app"></div>
 <div class="toast" id="toast"></div>
@@ -256,16 +280,51 @@ function evalStatus(ev){
   if(ev.n!=null) return ev.n>=7 ? {final:ev.n,tone:'good',label:'Aprobada'} : {final:ev.n,tone:'warn',label:'Va a R1'};
   return {final:null, tone:'faint', label:'Sin datos'};
 }
-function ejeStatus(eje){
-  const s1=evalStatus(eje.evals[0]), s2=evalStatus(eje.evals[1]);
-  if(s1.tone==='good' && s2.tone==='good') return {tone:'good', label:'Eje aprobado'};
-  if(s1.tone==='bad' || s2.tone==='bad') return {tone:'bad', label:'Eje desaprobado'};
-  if(s1.tone==='warn' || s2.tone==='warn') return {tone:'warn', label:'En recuperatorio'};
-  if(s1.tone==='faint' && s2.tone==='faint') return {tone:'faint', label:'Sin comenzar'};
-  return {tone:'faint', label:'Pendiente'};
+const EVALS_POR_EJE=2;
+const EJES_N=4;
+const EMPTY_NOTA={n:null,r1:null,r2:null};
+/* Modelo: group.evaluaciones=[{id,nombre,eje(0-3),fecha|null}] y student.notas={[idEval]:{n,r1,r2}}.
+   migrateGroup convierte el formato anterior (student.ejes[eje].evals[2]) sin perder notas. */
+function migrateGroup(g){
+  if(!g) return g;
+  if(!Array.isArray(g.evaluaciones)){
+    g.evaluaciones=[];
+    for(let ei=0; ei<EJES_N; ei++) for(let vi=0; vi<EVALS_POR_EJE; vi++){
+      g.evaluaciones.push({id:'e'+(ei+1)+'-'+(vi+1), nombre:'Evaluación '+(vi+1), eje:ei, fecha:null});
+    }
+    (g.students||[]).forEach(st=>{
+      st.notas={};
+      (st.ejes||[]).forEach((eje,ei)=>{
+        (eje.evals||[]).forEach((ev,vi)=>{
+          const id='e'+(ei+1)+'-'+(vi+1);
+          st.notas[id]={n:ev.n==null?null:ev.n, r1:ev.r1==null?null:ev.r1, r2:ev.r2==null?null:ev.r2};
+        });
+      });
+      delete st.ejes;
+    });
+  }
+  (g.students||[]).forEach(st=>{ if(!st.notas) st.notas={}; });
+  return g;
 }
-function studentEjesAprobados(student){
-  return student.ejes.filter(e=>ejeStatus(e).tone==='good').length;
+function getNota(st,id){ return (st.notas&&st.notas[id])||EMPTY_NOTA; }
+function evalsOrdenadas(g){
+  return (g.evaluaciones||[]).map((e,i)=>({e:e,i:i})).sort((x,y)=>(x.e.eje-y.e.eje)||(x.i-y.i)).map(x=>x.e);
+}
+function ejeEvals(g,ei){ return (g.evaluaciones||[]).filter(e=>e.eje===ei); }
+function ejeStatus(g,st,ei){
+  const evs=ejeEvals(g,ei);
+  if(!evs.length) return {tone:'faint', label:'Sin evaluaciones'};
+  const ss=evs.map(e=>evalStatus(getNota(st,e.id)));
+  if(ss.some(x=>x.tone==='bad')) return {tone:'bad', label:'Eje desaprobado'};
+  if(ss.some(x=>x.tone==='warn')) return {tone:'warn', label:'En recuperatorio'};
+  const buenas=ss.filter(x=>x.tone==='good').length;
+  if(buenas===ss.length && ss.length>=EVALS_POR_EJE) return {tone:'good', label:'Eje aprobado'};
+  if(buenas>0) return {tone:'faint', label:'Pendiente ('+buenas+'/'+Math.max(ss.length,EVALS_POR_EJE)+')'};
+  return {tone:'faint', label:'Sin comenzar'};
+}
+function studentEjesAprobados(g,st){
+  let n=0; for(let ei=0; ei<EJES_N; ei++) if(ejeStatus(g,st,ei).tone==='good') n++;
+  return n;
 }
 
 /* ---------------- Store (Firestore — sincronizado entre dispositivos) ---------------- */
@@ -286,7 +345,7 @@ const Store=(function(){
       try{
         const ref=groupDocRef(g.id);
         const ex=await getDoc(ref);
-        if(!ex.exists()) await setDoc(ref, g);
+        if(!ex.exists()) await setDoc(ref, migrateGroup(JSON.parse(JSON.stringify(g))));
       }catch(e){ console.error('seed ciclo failed', g.id, e); }
     }
   }
@@ -305,7 +364,7 @@ const Store=(function(){
     }catch(e){}
     const source=seedList||window.DATA_SEED;
     for(const g of source){
-      try{ await setDoc(groupDocRef(g.id), g); }catch(e){ console.error('seed group failed', g.id, e); }
+      try{ await setDoc(groupDocRef(g.id), migrateGroup(JSON.parse(JSON.stringify(g)))); }catch(e){ console.error('seed group failed', g.id, e); }
     }
     if(seedList){
       try{
@@ -327,7 +386,7 @@ const Store=(function(){
     if(unsubGroups) unsubGroups();
     unsubGroups=onSnapshot(groupsCol(), snap=>{
       const next={};
-      snap.forEach(d=>{ next[d.id]=d.data(); });
+      snap.forEach(d=>{ next[d.id]=migrateGroup(d.data()); });
       groups=next;
       notify();
     }, err=>console.error('groups onSnapshot error', err));
@@ -373,7 +432,7 @@ const Store=(function(){
         list.forEach(a=>{ attendance[gid][a.date]=a; });
       }
     }
-    return JSON.stringify({app:'cuaderno-del-profe', version:2, exportedAt:new Date().toISOString(), groups:groups, attendance:attendance}, null, 0);
+    return JSON.stringify({app:'cuaderno-del-profe', version:3, exportedAt:new Date().toISOString(), groups:groups, attendance:attendance}, null, 0);
   }
   async function importAll(jsonText){
     const data=JSON.parse(jsonText);
@@ -381,7 +440,7 @@ const Store=(function(){
       throw new Error('Formato inválido');
     }
     for(const gid of Object.keys(data.groups)){
-      await setDoc(groupDocRef(gid), data.groups[gid]);
+      await setDoc(groupDocRef(gid), migrateGroup(data.groups[gid]));
     }
     if(data.attendance){
       for(const gid of Object.keys(data.attendance)){
@@ -411,8 +470,8 @@ let route={view:'home'};
 let searchQ='';
 let attDate=todayISO();
 let attRecordsCache={};
-let quickEje=0;
-let quickNota=0;
+let quickEval=null;
+let editEvalId=null;
 let toastTimer=null;
 
 function nav(r){ route=r; searchQ=''; render(); window.scrollTo(0,0); }
@@ -501,7 +560,7 @@ function renderGroup(gid){
   const g=Store.getGroup(gid);
   if(!g) return renderHome();
   const n=g.students.length;
-  const aprobados=g.students.filter(s=>studentEjesAprobados(s)===4).length;
+  const aprobados=g.students.filter(s=>studentEjesAprobados(g,s)===EJES_N).length;
   const html=[];
   html.push(renderTopbar(g.subject, g.school+' · '+g.curso+' '+g.division+' · '+g.turno, {view:'home'}));
   html.push('<div class="content">');
@@ -511,7 +570,7 @@ function renderGroup(gid){
     '</div>');
   html.push('<div class="action-grid">'+
     '<div class="action-tile" data-nav="'+esc(JSON.stringify({view:'attendance',gid:gid,tab:'take'}))+'">'+ICONS.check+'<div><div class="at-label">Asistencia</div><div class="at-sub">Tomar lista de hoy</div></div></div>'+
-    '<div class="action-tile" data-nav="'+esc(JSON.stringify({view:'notas',gid:gid,tab:'quick'}))+'">'+ICONS.pencil+'<div><div class="at-label">Notas</div><div class="at-sub">Cargar notas de todos</div></div></div>'+
+    '<div class="action-tile" data-nav="'+esc(JSON.stringify({view:'notas',gid:gid,tab:'tabla'}))+'">'+ICONS.pencil+'<div><div class="at-label">Notas</div><div class="at-sub">Cargar notas de todos</div></div></div>'+
     '<div class="action-tile secondary" data-nav="'+esc(JSON.stringify({view:'manage',gid:gid}))+'">'+ICONS.users+'<div class="at-label" style="margin-left:4px;">Gestionar lista de alumnos</div></div>'+
     '</div>');
   html.push('</div>');
@@ -593,50 +652,115 @@ async function renderAttendance(gid, tab){
   return html.join('');
 }
 
+function fmtFechaCorta(iso){
+  if(!iso) return 'sin fecha';
+  const p=iso.split('-'); return p.length===3 ? (p[2]+'/'+p[1]) : iso;
+}
+function ejeResumenHtml(g){
+  const parts=[];
+  for(let ei=0; ei<EJES_N; ei++){
+    const n=ejeEvals(g,ei).length;
+    parts.push('<span class="pill '+(n===EVALS_POR_EJE?'good':'warn')+'">Eje '+(ei+1)+': '+n+'/'+EVALS_POR_EJE+'</span>');
+  }
+  return '<div class="eje-resumen">'+parts.join('')+'</div>';
+}
+function renderEvalEditor(g){
+  const ev=(g.evaluaciones||[]).find(e=>e.id===editEvalId);
+  if(!ev) return '';
+  let opts='';
+  for(let i=0;i<EJES_N;i++) opts+='<option value="'+i+'"'+(ev.eje===i?' selected':'')+'>Eje '+(i+1)+'</option>';
+  return '<div class="card eval-editor"><div class="card-title">Evaluación</div>'+
+    '<label class="ee-l">Nombre<input type="text" id="eeNombre" value="'+esc(ev.nombre||'')+'"></label>'+
+    '<label class="ee-l">Eje<select id="eeEje">'+opts+'</select></label>'+
+    '<label class="ee-l">Fecha de la evaluación<input type="date" id="eeFecha" value="'+esc(ev.fecha||'')+'"></label>'+
+    '<div class="ee-btns"><button class="primarybtn" id="eeSave">Guardar</button>'+
+    '<button class="ghostbtn" id="eeCancel">Cancelar</button>'+
+    '<button class="ghostbtn" id="eeDelete" style="margin-left:auto;">Eliminar</button></div></div>';
+}
+function tablaCell(sid,evId,field,val,enabled){
+  return '<input type="number" min="1" max="10" inputmode="numeric" '+(enabled?'':'disabled ')+
+    'data-grade="1" data-sid="'+esc(sid)+'" data-eval="'+esc(evId)+'" data-f="'+field+'" value="'+(val==null?'':val)+'" title="'+field.toUpperCase()+'">';
+}
+
 function renderNotas(gid, tab){
   const g=Store.getGroup(gid);
   if(!g) return renderHome();
-  tab = tab||'list';
+  tab = tab||'tabla';
+  const evs=evalsOrdenadas(g);
   const html=[];
   html.push(renderTopbar('Notas', g.subject+' · '+g.curso+' '+g.division, {view:'group',gid:gid}));
   html.push('<div class="content">');
   html.push('<div class="tabs">'+
-    '<button class="tab'+(tab==='quick'?' active':'')+'" data-nav="'+esc(JSON.stringify({view:'notas',gid:gid,tab:'quick'}))+'">Carga rápida</button>'+
-    '<button class="tab'+(tab==='list'?' active':'')+'" data-nav="'+esc(JSON.stringify({view:'notas',gid:gid,tab:'list'}))+'">Por alumno</button>'+
+    ['tabla|Tabla','quick|Carga rápida','list|Por alumno'].map(t=>{ const k=t.split('|');
+      return '<button class="tab'+(tab===k[0]?' active':'')+'" data-nav="'+esc(JSON.stringify({view:'notas',gid:gid,tab:k[0]}))+'">'+k[1]+'</button>'; }).join('')+
     '</div>');
+  html.push(ejeResumenHtml(g));
+  html.push(renderEvalEditor(g));
 
-  if(tab==='quick'){
-    html.push('<div class="tabs">'+[0,1,2,3].map(i=>'<button class="tab'+(quickEje===i?' active':'')+'" data-quickeje="'+i+'">Eje '+(i+1)+'</button>').join('')+'</div>');
-    html.push('<div class="tabs">'+[0,1].map(i=>'<button class="tab'+(quickNota===i?' active':'')+'" data-quicknota="'+i+'">Nota '+(i+1)+'</button>').join('')+'</div>');
+  if(tab==='tabla'){
+    html.push('<div style="display:flex; gap:8px; align-items:center;"><button class="ghostbtn" id="addEvalBtn">+ Evaluación</button>'+
+      '<span class="hint">Tocá el título de una evaluación para asignarle eje y fecha.</span></div>');
     html.push(renderSearch('Buscar alumno…'));
     const students=filterStudents(g.students);
-    html.push('<div class="roster">');
-    students.forEach(s=>{
-      const ev=s.ejes[quickEje].evals[quickNota];
-      const vs=evalStatus(ev);
-      const showR1 = ev.n!=null && ev.n<7;
-      const showR2 = showR1 && ev.r1!=null && ev.r1<7;
-      html.push('<div class="quick-row"><div class="qr-name">'+esc(s.name)+'</div><div class="qr-fields">'+
-        quickField(s.id,'n',ev.n)+
-        (showR1?quickField(s.id,'r1',ev.r1):'')+
-        (showR2?quickField(s.id,'r2',ev.r2):'')+
-        '</div><span class="dot dot-'+vs.tone+'" title="'+esc(vs.label)+'"></span></div>');
-    });
-    html.push('</div>');
-    if(students.length===0) html.push('<div class="empty-state">Sin resultados.</div>');
+    if(!evs.length){ html.push('<div class="empty-state">Todavía no hay evaluaciones. Agregá una con “+ Evaluación”.</div>'); }
+    else {
+      let head1='<th class="sticky-col"></th>', head2='<th class="sticky-col">Alumno</th>';
+      evs.forEach(ev=>{
+        head1+='<th colspan="3" class="eval-head eje-c'+(ev.eje%4)+'" data-editeval="'+esc(ev.id)+'"><div class="eh-eje">Eje '+(ev.eje+1)+'</div><div class="eh-name">'+esc(ev.nombre||'Evaluación')+'</div><div class="eh-date">'+esc(fmtFechaCorta(ev.fecha))+'</div></th>';
+        head2+='<th>N</th><th>R1</th><th>R2</th>';
+      });
+      head1+='<th class="eval-head">Ejes</th>'; head2+='<th>ap.</th>';
+      let body='';
+      students.forEach(st=>{
+        body+='<tr><td class="sticky-col nm" data-nav="'+esc(JSON.stringify({view:'student',gid:gid,sid:st.id}))+'">'+esc(st.name)+'</td>';
+        evs.forEach(ev=>{
+          const nt=getNota(st,ev.id);
+          const r1ok=nt.n!=null && nt.n<7, r2ok=r1ok && nt.r1!=null && nt.r1<7;
+          const vs=evalStatus(nt);
+          body+='<td class="c-'+vs.tone+'">'+tablaCell(st.id,ev.id,'n',nt.n,true)+'</td><td>'+tablaCell(st.id,ev.id,'r1',nt.r1,r1ok)+'</td><td>'+tablaCell(st.id,ev.id,'r2',nt.r2,r2ok)+'</td>';
+        });
+        const ap=studentEjesAprobados(g,st);
+        body+='<td><span class="pill '+(ap===EJES_N?'good':'faint')+'">'+ap+'/'+EJES_N+'</span></td></tr>';
+      });
+      html.push('<div class="tabla-wrap"><table class="tabla-notas"><thead><tr>'+head1+'</tr><tr>'+head2+'</tr></thead><tbody>'+body+'</tbody></table></div>');
+      if(students.length===0) html.push('<div class="empty-state">Sin resultados.</div>');
+    }
+  } else if(tab==='quick'){
+    if(!evs.length){ html.push('<div class="empty-state">Todavía no hay evaluaciones. Agregalas en la pestaña Tabla.</div>'); }
+    else {
+      if(!quickEval || !evs.some(e=>e.id===quickEval)) quickEval=evs[0].id;
+      html.push('<div class="tabs" style="overflow-x:auto;">'+evs.map(e=>'<button class="tab'+(quickEval===e.id?' active':'')+'" data-quickeval="'+esc(e.id)+'">E'+(e.eje+1)+' · '+esc(e.nombre||'Eval.')+'</button>').join('')+'</div>');
+      html.push(renderSearch('Buscar alumno…'));
+      const students=filterStudents(g.students);
+      html.push('<div class="roster">');
+      students.forEach(st=>{
+        const ev=getNota(st,quickEval);
+        const vs=evalStatus(ev);
+        const showR1 = ev.n!=null && ev.n<7;
+        const showR2 = showR1 && ev.r1!=null && ev.r1<7;
+        html.push('<div class="quick-row"><div class="qr-name">'+esc(st.name)+'</div><div class="qr-fields">'+
+          quickField(st.id,'n',ev.n)+
+          (showR1?quickField(st.id,'r1',ev.r1):'')+
+          (showR2?quickField(st.id,'r2',ev.r2):'')+
+          '</div><span class="dot dot-'+vs.tone+'" title="'+esc(vs.label)+'"></span></div>');
+      });
+      html.push('</div>');
+      if(students.length===0) html.push('<div class="empty-state">Sin resultados.</div>');
+    }
   } else {
     html.push(renderSearch('Buscar alumno…'));
     const students=filterStudents(g.students);
     html.push('<div class="roster">');
-    students.forEach(s=>{
-      const ap=studentEjesAprobados(s);
-      let tone='faint', label=ap+'/4';
-      if(ap===4){tone='good'; label='4/4';}
-      else if(s.ejes.some(e=>ejeStatus(e).tone==='bad')) {tone='bad'; label=ap+'/4';}
-      else if(s.ejes.some(e=>ejeStatus(e).tone==='warn')) {tone='warn'; label=ap+'/4';}
-      const dots=s.ejes.map(e=>'<span class="dot dot-'+ejeStatus(e).tone+'"></span>').join('');
-      html.push('<div class="notas-row" data-nav="'+esc(JSON.stringify({view:'student',gid:gid,sid:s.id}))+'">'+
-        '<div class="nr-name">'+esc(s.name)+'</div><div class="eje-dots">'+dots+'</div><span class="pill '+tone+'">'+esc(label)+'</span>'+ICONS.chev+'</div>');
+    students.forEach(st=>{
+      const ap=studentEjesAprobados(g,st);
+      const tones=[0,1,2,3].map(ei=>ejeStatus(g,st,ei).tone);
+      let tone='faint', label=ap+'/'+EJES_N;
+      if(ap===EJES_N) tone='good';
+      else if(tones.includes('bad')) tone='bad';
+      else if(tones.includes('warn')) tone='warn';
+      const dots=tones.map(t=>'<span class="dot dot-'+t+'"></span>').join('');
+      html.push('<div class="notas-row" data-nav="'+esc(JSON.stringify({view:'student',gid:gid,sid:st.id}))+'">'+
+        '<div class="nr-name">'+esc(st.name)+'</div><div class="eje-dots">'+dots+'</div><span class="pill '+tone+'">'+esc(label)+'</span>'+ICONS.chev+'</div>');
     });
     html.push('</div>');
     if(students.length===0) html.push('<div class="empty-state">Sin resultados.</div>');
@@ -645,16 +769,16 @@ function renderNotas(gid, tab){
   return html.join('');
 }
 
-function notaField(sid,eIdx,evIdx,field,val){
+function notaField(sid,evId,field,val){
   return '<div class="field"><label>'+field.toUpperCase()+'</label>'+
     '<input type="number" min="1" max="10" inputmode="numeric" '+
-    'data-grade="1" data-sid="'+esc(sid)+'" data-e="'+eIdx+'" data-ev="'+evIdx+'" data-f="'+field+'" '+
+    'data-grade="1" data-sid="'+esc(sid)+'" data-eval="'+esc(evId)+'" data-f="'+field+'" '+
     'value="'+(val==null?'':val)+'"></div>';
 }
 function quickField(sid,field,val){
   return '<div class="field"><label>'+field.toUpperCase()+'</label>'+
     '<input type="number" min="1" max="10" inputmode="numeric" enterkeyhint="next" '+
-    'data-grade="1" data-quick="1" data-sid="'+esc(sid)+'" data-e="'+quickEje+'" data-ev="'+quickNota+'" data-f="'+field+'" '+
+    'data-grade="1" data-quick="1" data-sid="'+esc(sid)+'" data-eval="'+esc(quickEval)+'" data-f="'+field+'" '+
     'value="'+(val==null?'':val)+'"></div>';
 }
 
@@ -668,22 +792,25 @@ function renderStudent(gid,sid){
   html.push('<div class="content">');
   html.push('<div class="student-header"><h2>'+esc(s.name)+'</h2><div class="sh-sub">'+esc(g.curso)+' '+esc(g.division)+' · '+esc(g.subject)+'</div></div>');
 
-  s.ejes.forEach((eje,ei)=>{
-    const est=ejeStatus(eje);
+  for(let ei=0; ei<EJES_N; ei++){
+    const est=ejeStatus(g,s,ei);
     html.push('<div class="card"><div class="card-title-row"><div class="card-title">Eje '+(ei+1)+'</div><span class="pill '+est.tone+'">'+esc(est.label)+'</span></div>');
-    eje.evals.forEach((ev,vi)=>{
+    const evs=ejeEvals(g,ei);
+    if(!evs.length) html.push('<div class="hint">Sin evaluaciones asignadas a este eje.</div>');
+    evs.forEach(e=>{
+      const ev=getNota(s,e.id);
       const vs=evalStatus(ev);
       const showR1 = ev.n!=null && ev.n<7;
       const showR2 = showR1 && ev.r1!=null && ev.r1<7;
-      html.push('<div class="nota"><div class="nota-label">Nota '+(vi+1)+'</div>'+
-        notaField(sid,ei,vi,'n',ev.n)+
-        (showR1?notaField(sid,ei,vi,'r1',ev.r1):'')+
-        (showR2?notaField(sid,ei,vi,'r2',ev.r2):'')+
+      html.push('<div class="nota"><div class="nota-label">'+esc(e.nombre||'Evaluación')+'<br><span class="hint">'+esc(fmtFechaCorta(e.fecha))+'</span></div>'+
+        notaField(sid,e.id,'n',ev.n)+
+        (showR1?notaField(sid,e.id,'r1',ev.r1):'')+
+        (showR2?notaField(sid,e.id,'r2',ev.r2):'')+
         '<span class="pill '+vs.tone+'" style="margin-left:auto;">'+esc(vs.label)+'</span>'+
         '</div>');
     });
     html.push('</div>');
-  });
+  }
 
   html.push('<div class="card"><div class="card-title">Instancias finales</div><div class="finales-grid">'+
     '<div class="finales-item"><div class="fi-label">JIS 1 – Nota</div><input type="number" min="1" max="10" data-grade="1" data-sid="'+esc(sid)+'" data-special="jis1n" value="'+(s.jis1.n==null?'':s.jis1.n)+'"></div>'+
@@ -746,8 +873,8 @@ function captureFocusAttrs(active){
   if(active.id) return {byId:active.id};
   if(active.getAttribute && active.getAttribute('data-grade')==='1'){
     return {
-      sid:active.getAttribute('data-sid'), e:active.getAttribute('data-e'),
-      ev:active.getAttribute('data-ev'), f:active.getAttribute('data-f'),
+      sid:active.getAttribute('data-sid'), evl:active.getAttribute('data-eval'),
+      f:active.getAttribute('data-f'),
       special:active.getAttribute('data-special')
     };
   }
@@ -760,7 +887,7 @@ function restoreFocus(attrs, cursorPos){
   else if(attrs.sid!=null){
     let sel;
     if(attrs.special) sel='[data-special="'+attrs.special+'"][data-sid="'+CSS.escape(attrs.sid)+'"]';
-    else sel='[data-sid="'+CSS.escape(attrs.sid)+'"][data-e="'+attrs.e+'"][data-ev="'+attrs.ev+'"][data-f="'+attrs.f+'"]';
+    else sel='[data-sid="'+CSS.escape(attrs.sid)+'"][data-eval="'+CSS.escape(attrs.evl||'')+'"][data-f="'+attrs.f+'"]';
     el=document.querySelector(sel);
   }
   if(el){ el.focus(); if(cursorPos!=null){ try{ el.selectionStart=el.selectionEnd=cursorPos; }catch(e){} } }
@@ -776,7 +903,7 @@ async function render(){
   if(route.view==='home') html=renderHome();
   else if(route.view==='group') html=renderGroup(route.gid);
   else if(route.view==='attendance') html=await renderAttendance(route.gid, route.tab||'take');
-  else if(route.view==='notas') html=renderNotas(route.gid, route.tab||'list');
+  else if(route.view==='notas') html=renderNotas(route.gid, route.tab||'tabla');
   else if(route.view==='student') html=renderStudent(route.gid,route.sid);
   else if(route.view==='manage') html=renderManage(route.gid);
   else if(route.view==='backup') html=renderBackup();
@@ -792,7 +919,7 @@ function advanceQuickFocus(el){
   const s=g && g.students.find(x=>x.id===sid);
   let nextSel=null;
   if(s){
-    const ev=s.ejes[quickEje].evals[quickNota];
+    const ev=getNota(s,quickEval);
     if(f==='n' && ev.n!=null && ev.n<7) nextSel='[data-quick="1"][data-sid="'+CSS.escape(sid)+'"][data-f="r1"]';
     else if(f==='r1' && ev.r1!=null && ev.r1<7) nextSel='[data-quick="1"][data-sid="'+CSS.escape(sid)+'"][data-f="r2"]';
   }
@@ -818,10 +945,36 @@ document.addEventListener('click', function(e){
   const navEl=e.target.closest('[data-nav]');
   if(navEl){ nav(JSON.parse(navEl.getAttribute('data-nav'))); return; }
 
-  const qe=e.target.closest('[data-quickeje]');
-  if(qe){ quickEje=parseInt(qe.getAttribute('data-quickeje'),10); render(); return; }
-  const qn=e.target.closest('[data-quicknota]');
-  if(qn){ quickNota=parseInt(qn.getAttribute('data-quicknota'),10); render(); return; }
+  const qv=e.target.closest('[data-quickeval]');
+  if(qv){ quickEval=qv.getAttribute('data-quickeval'); render(); return; }
+  const ee=e.target.closest('[data-editeval]');
+  if(ee){ editEvalId=ee.getAttribute('data-editeval'); render(); return; }
+  if(e.target.id==='addEvalBtn'){
+    const g=Store.getGroup(route.gid); if(!g) return;
+    const id='ev'+Date.now();
+    g.evaluaciones.push({id:id, nombre:'Evaluación '+(g.evaluaciones.length+1), eje:0, fecha:null});
+    editEvalId=id; Store.saveGroup(g); return;
+  }
+  if(e.target.id==='eeCancel'){ editEvalId=null; render(); return; }
+  if(e.target.id==='eeSave'){
+    const g=Store.getGroup(route.gid); const ev=g&&g.evaluaciones.find(x=>x.id===editEvalId);
+    if(ev){
+      ev.nombre=(document.getElementById('eeNombre').value||'').trim()||'Evaluación';
+      ev.eje=parseInt(document.getElementById('eeEje').value,10);
+      ev.fecha=document.getElementById('eeFecha').value||null;
+      Store.saveGroup(g); toast('Guardado');
+    }
+    editEvalId=null; render(); return;
+  }
+  if(e.target.id==='eeDelete'){
+    const g=Store.getGroup(route.gid); const ev=g&&g.evaluaciones.find(x=>x.id===editEvalId);
+    if(ev && confirm('¿Eliminar “'+(ev.nombre||'esta evaluación')+'”? Se borran también las notas cargadas en ella para todos los alumnos.')){
+      g.evaluaciones=g.evaluaciones.filter(x=>x.id!==ev.id);
+      g.students.forEach(st=>{ if(st.notas) delete st.notas[ev.id]; });
+      editEvalId=null; Store.saveGroup(g); toast('Eliminada');
+    }
+    return;
+  }
 
   const attBtn=e.target.closest('[data-att]');
   if(attBtn){
@@ -859,7 +1012,7 @@ document.addEventListener('click', function(e){
     if(!name) return;
     const g=Store.getGroup(route.gid);
     const id='s'+Date.now()+Math.floor(Math.random()*1000);
-    g.students.push({id:id, name:name.toUpperCase(), ejes:[0,1,2,3].map(()=>({evals:[{n:null,r1:null,r2:null},{n:null,r1:null,r2:null}]})), jis1:{n:null,r:null}, jis2:{n:null,r:null}, coloquioDic:null, coloquioFeb:null, promFinal:null});
+    g.students.push({id:id, name:name.toUpperCase(), notas:{}, jis1:{n:null,r:null}, jis2:{n:null,r:null}, coloquioDic:null, coloquioFeb:null, promFinal:null});
     Store.saveGroup(g);
     inp.value='';
     toast('Alumno agregado');
@@ -945,12 +1098,13 @@ document.addEventListener('input', function(e){
       else if(special==='jis2r') s.jis2.r=val;
       else s[special]=val;
     } else {
-      const ei=parseInt(e.target.getAttribute('data-e'),10);
-      const vi=parseInt(e.target.getAttribute('data-ev'),10);
+      const evId=e.target.getAttribute('data-eval');
       const f=e.target.getAttribute('data-f');
-      s.ejes[ei].evals[vi][f]=val;
-      if(f==='n' && val!=null && val>=7){ s.ejes[ei].evals[vi].r1=null; s.ejes[ei].evals[vi].r2=null; }
-      if(f==='r1' && val!=null && val>=7){ s.ejes[ei].evals[vi].r2=null; }
+      if(!s.notas) s.notas={};
+      const nt=s.notas[evId]||(s.notas[evId]={n:null,r1:null,r2:null});
+      nt[f]=val;
+      if(f==='n' && val!=null && val>=7){ nt.r1=null; nt.r2=null; }
+      if(f==='r1' && val!=null && val>=7){ nt.r2=null; }
     }
     Store.saveGroup(g);
     toastSoon('Guardado');
