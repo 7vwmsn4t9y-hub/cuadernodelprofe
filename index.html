@@ -198,6 +198,8 @@ input,button,textarea{color:inherit;}
 .google-btn:disabled{opacity:.6;}
 @media (prefers-reduced-motion:reduce){ *{transition:none !important;} }
 
+.main-tabs{align-self:stretch;}
+.main-tabs .tab{flex:1; text-align:center;}
 .eje-resumen{display:flex; gap:6px; flex-wrap:wrap;}
 .hint{font-size:11.5px; color:var(--ink-faint);}
 .eval-editor{gap:10px;}
@@ -475,7 +477,7 @@ let quickEval=null;
 let editEvalId=null;
 let toastTimer=null;
 
-function nav(r){ route=r; searchQ=''; render(); window.scrollTo(0,0); }
+function nav(r){ if(r && r.today) attDate=todayISO(); route=r; searchQ=''; render(); window.scrollTo(0,0); }
 function toast(msg){
   const t=document.getElementById('toast');
   t.textContent=msg; t.classList.add('show');
@@ -521,6 +523,15 @@ function renderTopbar(title,sub,backTo,rightHtml){
     '</div>';
 }
 
+function renderCursoTabs(gid, active){
+  const g=Store.getGroup(gid);
+  const n=g?g.students.length:0;
+  const items=[['attendance','Asistencia',{view:'attendance',gid:gid,tab:'take'}],
+               ['notas','Notas',{view:'notas',gid:gid,tab:'tabla'}],
+               ['manage','Alumnos ('+n+')',{view:'manage',gid:gid}]];
+  return '<div class="tabs main-tabs">'+items.map(it=>'<button class="tab'+(active===it[0]?' active':'')+'" data-nav="'+esc(JSON.stringify(it[2]))+'">'+esc(it[1])+'</button>').join('')+'</div>';
+}
+
 function renderHome(){
   const all=Store.getGroups();
   const groups=all.filter(g=>(g.ciclo||'')===CICLO_ACTIVO);
@@ -528,7 +539,7 @@ function renderHome(){
   const bySchool={};
   groups.forEach(g=>{ (bySchool[g.school]=bySchool[g.school]||[]).push(g); });
   const card=function(g){
-    return '<div class="group-card" data-nav="'+esc(JSON.stringify({view:'group',gid:g.id}))+'">'+
+    return '<div class="group-card" data-nav="'+esc(JSON.stringify({view:'attendance',gid:g.id,tab:'take',today:true}))+'">'+
       '<div class="gc-main"><div class="gc-subject">'+esc(g.subject)+'</div>'+
       '<div class="gc-meta"><span>'+esc(g.curso)+' '+esc(g.division)+'</span>'+
       '<span class="tag'+(g.turno==='TARDE'?' turno-tarde':'')+'">'+esc(g.turno)+'</span>'+
@@ -592,8 +603,9 @@ async function renderAttendance(gid, tab){
   if(!g) return renderHome();
   tab = tab||'take';
   const html=[];
-  html.push(renderTopbar('Asistencia', g.subject+' · '+g.curso+' '+g.division, {view:'group',gid:gid}));
+  html.push(renderTopbar(g.subject, g.curso+' '+g.division+' · '+g.turno, {view:'home'}));
   html.push('<div class="content">');
+  html.push(renderCursoTabs(gid,'attendance'));
   html.push('<div class="tabs">'+
     '<button class="tab'+(tab==='take'?' active':'')+'" data-nav="'+esc(JSON.stringify({view:'attendance',gid:gid,tab:'take'}))+'">Tomar asistencia</button>'+
     '<button class="tab'+(tab==='summary'?' active':'')+'" data-nav="'+esc(JSON.stringify({view:'attendance',gid:gid,tab:'summary'}))+'">Resumen</button>'+
@@ -663,6 +675,8 @@ function ejeResumenHtml(g){
     const n=ejeEvals(g,ei).length;
     parts.push('<span class="pill '+(n===EVALS_POR_EJE?'good':'warn')+'">Eje '+(ei+1)+': '+n+'/'+EVALS_POR_EJE+'</span>');
   }
+  const ok=g.students.filter(st=>studentEjesAprobados(g,st)===EJES_N).length;
+  parts.push('<span class="pill '+(ok===g.students.length&&ok>0?'good':'faint')+'">4 ejes aprobados: '+ok+'/'+g.students.length+'</span>');
   return '<div class="eje-resumen">'+parts.join('')+'</div>';
 }
 function renderEvalEditor(g){
@@ -689,8 +703,9 @@ function renderNotas(gid, tab){
   tab = tab||'tabla';
   const evs=evalsOrdenadas(g);
   const html=[];
-  html.push(renderTopbar('Notas', g.subject+' · '+g.curso+' '+g.division, {view:'group',gid:gid}));
+  html.push(renderTopbar(g.subject, g.curso+' '+g.division+' · '+g.turno, {view:'home'}));
   html.push('<div class="content">');
+  html.push(renderCursoTabs(gid,'notas'));
   html.push('<div class="tabs">'+
     ['tabla|Tabla','quick|Carga rápida','list|Por alumno'].map(t=>{ const k=t.split('|');
       return '<button class="tab'+(tab===k[0]?' active':'')+'" data-nav="'+esc(JSON.stringify({view:'notas',gid:gid,tab:k[0]}))+'">'+k[1]+'</button>'; }).join('')+
@@ -831,8 +846,9 @@ function renderManage(gid){
   const g=Store.getGroup(gid);
   if(!g) return renderHome();
   const html=[];
-  html.push(renderTopbar('Gestionar alumnos', g.subject+' · '+g.curso+' '+g.division, {view:'group',gid:gid}));
+  html.push(renderTopbar(g.subject, g.curso+' '+g.division+' · '+g.turno, {view:'home'}));
   html.push('<div class="content">');
+  html.push(renderCursoTabs(gid,'manage'));
   html.push('<div class="addrow"><input type="text" id="newStudentName" placeholder="Apellido, Nombre"><button class="primarybtn" id="addStudentBtn">Agregar</button></div>');
   html.push('<div class="roster">');
   g.students.forEach(s=>{
@@ -902,7 +918,7 @@ async function render(){
   const app=document.getElementById('app');
   let html;
   if(route.view==='home') html=renderHome();
-  else if(route.view==='group') html=renderGroup(route.gid);
+  else if(route.view==='group') html=await renderAttendance(route.gid,'take');
   else if(route.view==='attendance') html=await renderAttendance(route.gid, route.tab||'take');
   else if(route.view==='notas') html=renderNotas(route.gid, route.tab||'tabla');
   else if(route.view==='student') html=renderStudent(route.gid,route.sid);
