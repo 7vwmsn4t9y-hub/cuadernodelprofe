@@ -115,8 +115,11 @@ input,button,textarea{color:inherit;}
 .roster{display:flex; flex-direction:column; gap:8px;}
 .roster-row{background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-sm); padding:10px 12px; display:flex; align-items:center; gap:10px; box-shadow:var(--shadow);}
 .roster-row .rr-name{flex:1; font-size:14px; font-weight:500; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer;}
-.att-buttons{display:flex; gap:4px; flex-shrink:0;}
+.att-buttons{display:flex; gap:10px; flex-shrink:0;}
 .attbtn{width:30px; height:30px; border-radius:8px; border:1px solid var(--border); background:var(--surface-2); font-family:var(--font-mono); font-size:12px; font-weight:700; cursor:pointer; color:var(--ink-muted);}
+.attbtn{width:72px; height:48px; border-radius:12px; font-size:20px;}
+.attbtn[data-code=P]{background:var(--good-soft); border-color:var(--good); color:var(--good);}
+.attbtn[data-code=A]{background:var(--bad-soft); border-color:var(--bad); color:var(--bad);}
 .attbtn.on-p{background:var(--good); border-color:var(--good); color:#fff;}
 .attbtn.on-a{background:var(--bad); border-color:var(--bad); color:#fff;}
 .attbtn.on-t{background:var(--warn); border-color:var(--warn); color:#fff;}
@@ -619,7 +622,7 @@ async function renderAttendance(gid, tab){
     html.push('<div class="datebar"><input type="date" id="attDateInput" value="'+esc(attDate)+'"></div>');
     html.push('<div class="att-summary-row">'+
       '<span class="chip p">P '+counts.P+'</span><span class="chip a">A '+counts.A+'</span>'+
-      '<span class="chip t">T '+counts.T+'</span><span class="chip j">J '+counts.J+'</span></div>');
+      '</div>');
     html.push('<div class="datebar"><button class="smallbtn" id="markAllPresent">Marcar todos presentes</button>'+
       '<button class="smallbtn" id="clearAll">Limpiar</button></div>');
     html.push(renderSearch('Buscar alumno…'));
@@ -628,7 +631,7 @@ async function renderAttendance(gid, tab){
     students.forEach(s=>{
       const st=attRecordsCache[s.id]||'';
       html.push('<div class="roster-row"><div class="rr-name">'+esc(s.name)+'</div><div class="att-buttons">'+
-        ['P','T','J','A'].map(code=>'<button class="attbtn'+(st===code?' on-'+code.toLowerCase():'')+'" data-att="'+esc(s.id)+'" data-code="'+code+'">'+code+'</button>').join('')+
+        ['P','A'].map(code=>'<button class="attbtn'+(st===code?' on-'+code.toLowerCase():'')+'" data-att="'+esc(s.id)+'" data-code="'+code+'">'+code+'</button>').join('')+
         '</div></div>');
     });
     html.push('</div>');
