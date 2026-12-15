@@ -312,6 +312,14 @@ function migrateGroup(g){
     });
   }
   (g.students||[]).forEach(st=>{ if(!st.notas) st.notas={}; });
+  // Ciclo 2027: las evaluaciones no traen eje predefinido. Si el curso todavía tiene la asignación
+  // automática original (sin notas y sin haber tocado nada), se pasa a "Sin eje" una sola vez.
+  if(g.ciclo==='2027' && !g.ejesLibres){
+    const pristino=g.evaluaciones.length>0 && g.evaluaciones.every((e,i)=>e.eje===Math.floor(i/EVALS_POR_EJE) && !e.fecha && e.id==='e'+(Math.floor(i/EVALS_POR_EJE)+1)+'-'+((i%EVALS_POR_EJE)+1))
+      && g.students.every(st=>Object.values(st.notas).every(n=>n.n==null&&n.r1==null&&n.r2==null));
+    if(pristino) g.evaluaciones.forEach(e=>{ e.eje=null; });
+    if(pristino || g.evaluaciones.some(e=>e.eje==null)) g.ejesLibres=true;
+  }
   return g;
 }
 function getNota(st,id){ return (st.notas&&st.notas[id])||EMPTY_NOTA; }
