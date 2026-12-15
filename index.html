@@ -214,19 +214,20 @@ input,button,textarea{color:inherit;}
 .tabla-notas col.c-nm{width:var(--nm);} .tabla-notas col.c-n{width:var(--cw);} .tabla-notas col.c-ex{width:96px;}
 .tabla-notas th,.tabla-notas td{padding:3px 1px; text-align:center; border-bottom:1px solid var(--border); overflow:hidden;}
 .tabla-notas thead th{position:sticky; top:0; background:var(--surface-2); z-index:2; font-size:11px; color:var(--ink-muted);}
-.tabla-notas thead tr:nth-child(2) th{top:62px;}
+.tabla-notas thead tr:nth-child(1) th{height:74px; box-sizing:border-box;}
+.tabla-notas thead tr:nth-child(2) th{top:74px; height:30px; box-sizing:border-box; border-bottom:2px solid var(--border);}
 .tabla-notas .sticky-col{position:sticky; left:0; background:var(--surface); z-index:1; text-align:left; padding:4px 8px; border-right:1px solid var(--border);}
 .tabla-notas thead .sticky-col{z-index:3; background:var(--surface-2);}
 .tabla-notas td.nm{white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; font-weight:500;}
-.tabla-notas .eval-head{cursor:pointer; border-left:1px solid var(--border); height:56px;}
+.tabla-notas .eval-head{cursor:pointer; border-left:1px solid var(--border);}
 .tabla-notas .eh-name{font-size:15px; font-weight:700; color:var(--ink);}
 .tabla-notas .ejes-cell .eje-dots{justify-content:center;}
 .tabla-notas .eh-eje{font-size:10px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--accent);}
 .tabla-notas .eh-date{font-size:10.5px; color:var(--ink-faint);}
 .tabla-notas td input{width:calc(var(--cw) - 4px); max-width:56px; height:34px; padding:0; text-align:center; border:1px solid var(--border); border-radius:6px; background:var(--surface-2); color:var(--ink); font-size:15px;}
 .tabla-notas td input:disabled{opacity:.35; background:transparent; border-color:transparent;}
-.tabla-notas td.c-good input:first-child{border-color:var(--good);}
-.tabla-notas td.c-bad input:first-child{border-color:var(--bad);}
+.field input.g-ok,.tabla-notas td input.g-ok{background:var(--good-soft); border-color:var(--good); color:var(--good); font-weight:700;}
+.field input.g-bad,.tabla-notas td input.g-bad{background:var(--bad-soft); border-color:var(--bad); color:var(--bad); font-weight:700;}
 @media (min-width:760px){ #app{max-width:1200px;} }
 </style>
 <div id="app"></div>
@@ -698,8 +699,9 @@ function renderEvalEditor(g){
     '<button class="ghostbtn" id="eeCancel">Cancelar</button>'+
     (esUltima?'<button class="ghostbtn" id="eeDelete" style="margin-left:auto;">Eliminar</button>':'')+'</div></div>';
 }
+function gradeClass(v){ return v==null?'':(v>=7?' g-ok':' g-bad'); }
 function tablaCell(sid,evId,field,val,enabled){
-  return '<input type="number" min="1" max="10" inputmode="numeric" '+(enabled?'':'disabled ')+
+  return '<input type="number" min="1" max="10" inputmode="numeric" class="'+gradeClass(val).trim()+'" '+(enabled?'':'disabled ')+
     'data-grade="1" data-sid="'+esc(sid)+'" data-eval="'+esc(evId)+'" data-f="'+field+'" value="'+(val==null?'':val)+'" title="'+field.toUpperCase()+'">';
 }
 
@@ -795,13 +797,13 @@ function renderNotas(gid, tab){
 
 function notaField(sid,evId,field,val){
   return '<div class="field"><label>'+field.toUpperCase()+'</label>'+
-    '<input type="number" min="1" max="10" inputmode="numeric" '+
+    '<input type="number" min="1" max="10" inputmode="numeric" class="'+gradeClass(val).trim()+'" '+
     'data-grade="1" data-sid="'+esc(sid)+'" data-eval="'+esc(evId)+'" data-f="'+field+'" '+
     'value="'+(val==null?'':val)+'"></div>';
 }
 function quickField(sid,field,val){
   return '<div class="field"><label>'+field.toUpperCase()+'</label>'+
-    '<input type="number" min="1" max="10" inputmode="numeric" enterkeyhint="next" '+
+    '<input type="number" min="1" max="10" inputmode="numeric" enterkeyhint="next" class="'+gradeClass(val).trim()+'" '+
     'data-grade="1" data-quick="1" data-sid="'+esc(sid)+'" data-eval="'+esc(quickEval)+'" data-f="'+field+'" '+
     'value="'+(val==null?'':val)+'"></div>';
 }
