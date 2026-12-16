@@ -142,6 +142,7 @@ input,button,textarea{color:inherit;}
 .dot-good{background:var(--good);}
 .dot-warn{background:var(--warn);}
 .dot-bad{background:var(--bad);}
+.dot-aus{box-shadow:0 0 0 2px var(--bg,#fff),0 0 0 3.5px var(--warn);}
 .dot-faint{background:var(--ink-faint); opacity:.35;}
 
 .quick-row{background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-sm); padding:9px 10px; display:flex; align-items:center; gap:8px; box-shadow:var(--shadow); min-width:0;}
@@ -344,10 +345,13 @@ function ejeStatus(g,st,ei){
   if(!evs.length) return {tone:'faint', label:'Sin evaluaciones'};
   // Se cuenta desde la primera nota cargada: solo cuentan las evaluaciones del eje que ya tienen nota.
   const ss=evs.map(e=>evalStatus(getNota(st,e.id))).filter(x=>x.tone!=='faint');
-  if(!ss.length) return {tone:'faint', label:'Sin notas'};
-  if(ss.some(x=>x.tone==='bad')) return {tone:'bad', label:'Eje desaprobado'};
-  if(ss.some(x=>x.tone==='warn')) return {tone:'warn', label:'En recuperatorio'};
-  return {tone:'good', label:'Eje aprobado'};
+  // Evaluaciones del eje en las que faltó ese día y todavía no tiene nota: figuran como "Aus".
+  const pend=evs.filter(e=>e.fecha && ausenteEseDia(g.id,st,e) && getNota(st,e.id).n==null);
+  const aus=pend.length?' · Aus '+pend.map(e=>evalLabel(g,e)).join(', '):'';
+  if(!ss.length) return pend.length ? {tone:'warn', label:'Aus '+pend.map(e=>evalLabel(g,e)).join(', '), aus:true} : {tone:'faint', label:'Sin notas'};
+  if(ss.some(x=>x.tone==='bad')) return {tone:'bad', label:'Eje desaprobado'+aus, aus:!!pend.length};
+  if(ss.some(x=>x.tone==='warn')) return {tone:'warn', label:'En recuperatorio'+aus, aus:!!pend.length};
+  return {tone:'good', label:'Eje aprobado'+aus, aus:!!pend.length};
 }
 function studentEjesAprobados(g,st){
   let n=0; for(let ei=0; ei<EJES_N; ei++) if(ejeStatus(g,st,ei).tone==='good') n++;
@@ -790,9 +794,9 @@ function renderNotas(gid, tab){
           const nt=getNota(st,ev.id);
           const r1ok=nt.n!=null && nt.n<7, r2ok=r1ok && nt.r1!=null && nt.r1<7;
           const vs=evalStatus(nt);
-          body+='<td class="c-'+vs.tone+'">'+tablaCell(st.id,ev.id,'n',nt.n,true,ausenteEseDia(gid,st,ev))+'</td><td>'+tablaCell(st.id,ev.id,'r1',nt.r1,r1ok)+'</td><td>'+tablaCell(st.id,ev.id,'r2',nt.r2,r2ok)+'</td>';
+          body+='<td class="c-'+(nt.n==null&&ausenteEseDia(gid,st,ev)?'warn':vs.tone)+'">'+tablaCell(st.id,ev.id,'n',nt.n,true,ausenteEseDia(gid,st,ev))+'</td><td>'+tablaCell(st.id,ev.id,'r1',nt.r1,r1ok)+'</td><td>'+tablaCell(st.id,ev.id,'r2',nt.r2,r2ok)+'</td>';
         });
-        const dots=[0,1,2,3].map(ei=>{ const es=ejeStatus(g,st,ei); return '<span class="dot dot-'+es.tone+'" title="Eje '+(ei+1)+': '+esc(es.label)+'"></span>'; }).join('');
+        const dots=[0,1,2,3].map(ei=>{ const es=ejeStatus(g,st,ei); return '<span class="dot dot-'+es.tone+(es.aus?' dot-aus':'')+'" title="Eje '+(ei+1)+': '+esc(es.label)+'"></span>'; }).join('');
         body+='<td class="ejes-cell"><div class="eje-dots">'+dots+'</div></td></tr>';
       });
       html.push('<div class="tabla-wrap"><table class="tabla-notas" style="--n:'+evs.length+'"><colgroup>'+cols+'</colgroup><thead><tr>'+head1+'</tr><tr>'+head2+'</tr></thead><tbody>'+body+'</tbody></table></div>');
@@ -826,14 +830,14 @@ function renderNotas(gid, tab){
     html.push('<div class="roster">');
     students.forEach(st=>{
       const ap=studentEjesAprobados(g,st);
-      const tones=[0,1,2,3].map(ei=>ejeStatus(g,st,ei).tone);
+      const estados=[0,1,2,3].map(ei=>ejeStatus(g,st,ei)); const tones=estados.map(x=>x.tone);
       let tone='faint', label=ap+'/'+EJES_N;
       if(ap===EJES_N) tone='good';
       else if(tones.includes('bad')) tone='bad';
       else if(tones.includes('warn')) tone='warn';
-      const dots=tones.map(t=>'<span class="dot dot-'+t+'"></span>').join('');
+      const dots=estados.map(x=>'<span class="dot dot-'+x.tone+(x.aus?' dot-aus':'')+'" title="'+esc(x.label)+'"></span>').join('');
       html.push('<div class="notas-row" data-nav="'+esc(JSON.stringify({view:'student',gid:gid,sid:st.id}))+'">'+
-        '<div class="nr-name">'+esc(st.name)+(()=>{ const pr=pendientesRendir(g,st); return pr.length?' <span class="pill warn">Debe '+pr.map(e=>esc(evalLabel(g,e))).join(', ')+'</span>':''; })()+'</div><div class="eje-dots">'+dots+'</div><span class="pill '+tone+'">'+esc(label)+'</span>'+ICONS.chev+'</div>');
+        '<div class="nr-name">'+esc(st.name)+(()=>{ const pr=pendientesRendir(g,st); return pr.length?' <span class="pill warn">Aus '+pr.map(e=>esc(evalLabel(g,e))).join(', ')+'</span>':''; })()+'</div><div class="eje-dots">'+dots+'</div><span class="pill '+tone+'">'+esc(label)+'</span>'+ICONS.chev+'</div>');
     });
     html.push('</div>');
     if(students.length===0) html.push('<div class="empty-state">Sin resultados.</div>');
