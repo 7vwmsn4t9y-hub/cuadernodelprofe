@@ -341,6 +341,11 @@ const EMPTY_NOTA={n:null,r1:null,r2:null};
    migrateGroup convierte el formato anterior (student.ejes[eje].evals[2]) sin perder notas. */
 function migrateGroup(g){
   if(!g) return g;
+  if(!Array.isArray(g.evaluaciones) && g.ciclo==='2027'){
+    // Ciclo 2027: arranca sin nada predeterminado; las evaluaciones las agrega el profe.
+    g.evaluaciones=[]; g.ejesLibres=true;
+    (g.students||[]).forEach(st=>{ st.notas=st.notas||{}; delete st.ejes; });
+  }
   if(!Array.isArray(g.evaluaciones)){
     g.evaluaciones=[];
     for(let ei=0; ei<EJES_N; ei++) for(let vi=0; vi<EVALS_POR_EJE; vi++){
@@ -360,11 +365,15 @@ function migrateGroup(g){
   (g.students||[]).forEach(st=>{ if(!st.notas) st.notas={}; });
   // Ciclo 2027: las evaluaciones no traen eje predefinido. Si el curso todavía tiene la asignación
   // automática original (sin notas y sin haber tocado nada), se pasa a "Sin eje" una sola vez.
-  if(g.ciclo==='2027' && !g.ejesLibres){
-    const pristino=g.evaluaciones.length>0 && g.evaluaciones.every((e,i)=>e.eje===Math.floor(i/EVALS_POR_EJE) && !e.fecha && e.id==='e'+(Math.floor(i/EVALS_POR_EJE)+1)+'-'+((i%EVALS_POR_EJE)+1))
-      && g.students.every(st=>Object.values(st.notas).every(n=>n.n==null&&n.r1==null&&n.r2==null));
-    if(pristino) g.evaluaciones.forEach(e=>{ e.eje=null; });
-    if(pristino || g.evaluaciones.some(e=>e.eje==null)) g.ejesLibres=true;
+  // Ciclo 2027: si todavía tiene las 8 evaluaciones automáticas de la versión anterior, sin eje elegido por el profe,
+  // sin fecha y sin notas, se quitan (queda en blanco). Si el profe ya tocó algo, no se modifica nada.
+  if(g.ciclo==='2027'){
+    const sinNotas=g.students.every(st=>Object.values(st.notas).every(n=>n.n==null&&n.r1==null&&n.r2==null));
+    const esAuto=e=>/^e[1-4]-[12]$/.test(e.id) && !e.fecha;
+    const pristino=g.evaluaciones.length>0 && g.evaluaciones.every(esAuto) && sinNotas
+      && g.evaluaciones.every((e,i)=>e.eje==null || e.eje===Math.floor(i/EVALS_POR_EJE));
+    if(pristino){ g.evaluaciones=[]; g.ejesLibres=true; }
+    else if(g.evaluaciones.some(e=>e.eje==null)) g.ejesLibres=true;
   }
   return g;
 }
