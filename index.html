@@ -195,7 +195,12 @@ input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-
 .toast.show{opacity:.94;}
 .att-history{display:flex; flex-direction:column; gap:6px;}
 .hist-row{display:flex; align-items:center; gap:10px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-sm); padding:9px 12px; box-shadow:var(--shadow);}
-.hist-row .hd{font-family:var(--font-mono); font-size:12.5px; font-weight:600; width:78px; flex-shrink:0;}
+.hist-row .hd{font-family:var(--font-mono); font-size:12.5px; font-weight:600; width:52px; text-align:right; flex-shrink:0;}
+.hist-row .hd-acum{width:62px;}
+.hist-row .hr-name{flex:1; min-width:0; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.hist-row .hist-bar{flex:none; width:56px;}
+.hist-head{display:flex; align-items:center; gap:10px; padding:0 12px; font-size:11px; font-weight:600; color:var(--ink-faint);}
+.hist-head .hh-name{flex:1;} .hist-head .hh-col{width:52px; text-align:right;} .hist-head .hh-col+.hh-col{width:62px;} .hist-head::after{content:''; width:56px;}
 .hist-bar{flex:1; height:8px; border-radius:999px; overflow:hidden; display:flex; background:var(--surface-2);}
 .hist-bar span{height:100%;}
 .note-box{background:var(--accent-soft); color:var(--accent); border-radius:var(--radius-sm); padding:11px 13px; font-size:12.5px; line-height:1.5;}
@@ -514,6 +519,7 @@ let route={view:'home'};
 let searchQ='';
 let attDate=todayISO();
 let attRecordsCache={};
+let resumenMes='';
 let quickEval=null;
 let editEvalId=null;
 let soloPend=false;
@@ -679,29 +685,42 @@ async function renderAttendance(gid, tab){
     html.push('</div>');
     if(students.length===0) html.push('<div class="empty-state">Sin resultados.</div>');
   } else {
-    const history = await Store.listAttendance(gid);
-    const totals={};
-    g.students.forEach(s=>totals[s.id]={P:0,A:0,T:0,J:0,total:0});
+    const hoy=todayISO();
+    const history=(await Store.listAttendance(gid)).filter(h=>h.date && h.date<=hoy);
+    const MESES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+    const pctDe=(P,A)=> (P+A)? Math.round(P/(P+A)*100) : null;
+    const fmtPct=v=> v==null?'–':v+'%';
+    // Conteo por alumno: acumulado hasta hoy y por mes (solo cuentan P y A).
+    const acum={}, porMes={}, mesCurso={}; // mesCurso[ym]={P,A,clases}
+    g.students.forEach(s=>{ acum[s.id]={P:0,A:0}; porMes[s.id]={}; });
+    let cP=0, cA=0;
     history.forEach(h=>{
+      const ym=h.date.slice(0,7);
+      mesCurso[ym]=mesCurso[ym]||{P:0,A:0,clases:0}; mesCurso[ym].clases++;
       Object.entries(h.records||{}).forEach(([sid,code])=>{
-        if(!totals[sid]) return;
-        if(totals[sid][code]!=null) totals[sid][code]++;
-        totals[sid].total++;
+        if(!acum[sid] || (code!=='P' && code!=='A')) return;
+        acum[sid][code]++; porMes[sid][ym]=porMes[sid][ym]||{P:0,A:0}; porMes[sid][ym][code]++;
+        mesCurso[ym][code]++; if(code==='P') cP++; else cA++;
       });
     });
-    html.push('<div class="stat-row"><div class="stat"><div class="stat-num">'+history.length+'</div><div class="stat-label">Clases registradas</div></div></div>');
+    const meses=Object.keys(mesCurso).sort();
+    if(!resumenMes || !mesCurso[resumenMes]) resumenMes = mesCurso[hoy.slice(0,7)] ? hoy.slice(0,7) : (meses[meses.length-1]||'');
+    const nombreMes=ym=>{ const [y,m]=ym.split('-'); return MESES[+m-1]+' '+y; };
+    html.push('<div class="stat-row"><div class="stat"><div class="stat-num">'+history.length+'</div><div class="stat-label">Clases registradas</div></div>'+
+      '<div class="stat"><div class="stat-num">'+fmtPct(pctDe(cP,cA))+'</div><div class="stat-label">Presencia del curso hasta hoy</div></div>'+
+      (resumenMes?'<div class="stat"><div class="stat-num">'+fmtPct(pctDe(mesCurso[resumenMes].P,mesCurso[resumenMes].A))+'</div><div class="stat-label">Presencia en '+esc(nombreMes(resumenMes))+'</div></div>':'')+'</div>');
     if(history.length===0){
       html.push('<div class="empty-state">Todavía no hay asistencia guardada para este grupo.</div>');
     } else {
+      html.push('<div class="tabs tabs-scroll" style="overflow-x:auto;">'+meses.map(ym=>'<button class="tab'+(resumenMes===ym?' active':'')+'" data-resmes="'+ym+'">'+esc(MESES[+ym.slice(5)-1].slice(0,3))+' '+ym.slice(2,4)+' · '+fmtPct(pctDe(mesCurso[ym].P,mesCurso[ym].A))+'</button>').join('')+'</div>');
+      html.push('<div class="hist-head"><span class="hh-name">Alumno</span><span class="hh-col">'+esc(MESES[+resumenMes.slice(5)-1].slice(0,3))+'</span><span class="hh-col">Hasta hoy</span></div>');
       html.push('<div class="att-history">');
       g.students.forEach(s=>{
-        const t=totals[s.id];
-        const pct = t.total? Math.round((t.P/t.total)*100):null;
-        html.push('<div class="hist-row"><div class="hd">'+(pct==null?'–':pct+'%')+'</div>'+
-          '<div style="flex:1; min-width:0; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">'+esc(s.name)+'</div>'+
-          '<div class="hist-bar" style="width:70px;">'+
-            (t.total? '<span style="background:var(--good); width:'+(t.P/t.total*100)+'%"></span><span style="background:var(--warn); width:'+(t.T/t.total*100)+'%"></span><span style="background:var(--info); width:'+(t.J/t.total*100)+'%"></span><span style="background:var(--bad); width:'+(t.A/t.total*100)+'%"></span>':'')+
-          '</div></div>');
+        const a=acum[s.id], m=porMes[s.id][resumenMes]||{P:0,A:0};
+        const pa=pctDe(a.P,a.A);
+        html.push('<div class="hist-row"><div class="hr-name">'+esc(s.name)+'</div>'+
+          '<div class="hd">'+fmtPct(pctDe(m.P,m.A))+'</div><div class="hd hd-acum">'+fmtPct(pa)+'</div>'+
+          '<div class="hist-bar">'+(pa==null?'':'<span style="background:var(--good); width:'+pa+'%"></span><span style="background:var(--bad); width:'+(100-pa)+'%"></span>')+'</div></div>');
       });
       html.push('</div>');
     }
@@ -1057,6 +1076,8 @@ document.addEventListener('click', function(e){
   const navEl=e.target.closest('[data-nav]');
   if(navEl){ nav(JSON.parse(navEl.getAttribute('data-nav'))); return; }
 
+  const rmes=e.target.closest('[data-resmes]');
+  if(rmes){ resumenMes=rmes.getAttribute('data-resmes'); render(); return; }
   const qv=e.target.closest('[data-quickeval]');
   if(qv){ quickEval=qv.getAttribute('data-quickeval'); render(); return; }
   const ee=e.target.closest('[data-editeval]');
@@ -1260,7 +1281,9 @@ async function buildParaClaude(){
   const grupos=[];
   const gs=Store.getGroups().filter(g=>(g.ciclo||'')===CICLO_ACTIVO);
   for(const g of gs){
-    const att=(await Store.listAttendance(g.id)).slice().sort((a,b)=>a.date<b.date?-1:1);
+    const att=(await Store.listAttendance(g.id)).filter(a=>a.date&&a.date<=todayISO()).sort((a,b)=>a.date<b.date?-1:1);
+    const mensual={}; let gP=0,gA=0;
+    att.forEach(a=>{ const m=(mensual[a.date.slice(0,7)]=mensual[a.date.slice(0,7)]||{clases:0,P:0,A:0}); m.clases++; Object.values(a.records||{}).forEach(c=>{ if(c==='P'){m.P++;gP++;} else if(c==='A'){m.A++;gA++;} }); });
     const fechasConAsist=new Set(att.map(a=>a.date));
     const tot={}; g.students.forEach(s=>tot[s.id]={P:0,A:0});
     att.forEach(a=>{ const r=a.records||{}; g.students.forEach(s=>{ if(r[s.id]==='P') tot[s.id].P++; else if(r[s.id]==='A') tot[s.id].A++; }); });
@@ -1278,7 +1301,8 @@ async function buildParaClaude(){
       return {nombre:s.name, notas, ejes_aprobados:studentEjesAprobados(g,s), pendiente_de_rendir:pend, presentes:t.P, ausentes:t.A, asistencia_pct:tt?Math.round(t.P/tt*100):null};
     });
     grupos.push({id:g.id, colegio:g.school, curso:g.curso+' '+g.division, turno:g.turno, materia:g.subject, a_confirmar:!!g.aConfirmar,
-      cantidad_alumnos:g.students.length, evaluaciones:evs, ejes, clases_con_asistencia:att.length, ultima_asistencia:att.length?att[att.length-1].date:null, alumnos});
+      cantidad_alumnos:g.students.length, evaluaciones:evs, ejes, clases_con_asistencia:att.length, presencia_curso_hasta_hoy_pct:(gP+gA)?Math.round(gP/(gP+gA)*100):null,
+      presencia_mensual:Object.keys(mensual).sort().map(k=>({mes:k, clases:mensual[k].clases, presencia_pct:(mensual[k].P+mensual[k].A)?Math.round(mensual[k].P/(mensual[k].P+mensual[k].A)*100):null})), ultima_asistencia:att.length?att[att.length-1].date:null, alumnos});
   }
   return JSON.stringify({app:'cuaderno-del-profe', tipo:'resumen-para-claude', version:1, generado:new Date().toISOString(), ciclo:CICLO_ACTIVO,
     leyenda:'N=nota, R1/R2=recuperatorios. Un eje cuenta como aprobado desde la primera nota cargada. pendiente_de_rendir = faltó el día de la evaluación y no tiene N.', grupos}, null, 1);
