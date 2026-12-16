@@ -77,7 +77,7 @@ input,button,textarea{color:inherit;}
 .group-card .gc-meta{font-size:12.5px; color:var(--ink-muted); margin-top:3px; display:flex; gap:6px; flex-wrap:wrap; align-items:center;}
 .tag{display:inline-flex; align-items:center; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600; background:var(--accent-soft); color:var(--accent); white-space:nowrap;}
 .tag.turno-tarde{background:var(--warn-soft); color:var(--warn);}
-.gc-count{font-family:var(--font-mono); font-size:12.5px; color:var(--ink-faint); flex-shrink:0; text-align:right;}
+.gc-count{white-space:nowrap; font-family:var(--font-mono); font-size:12.5px; color:var(--ink-faint); flex-shrink:0; text-align:right;}
 .chev{width:16px; height:16px; stroke:var(--ink-faint); fill:none; flex-shrink:0;}
 
 .stat-row{display:flex; gap:10px;}
@@ -107,6 +107,7 @@ input,button,textarea{color:inherit;}
 .datefield .df-text{font-size:17px; font-weight:600; color:var(--ink); pointer-events:none;}
 .datefield input[type=date]{position:absolute; inset:0; width:100%; height:100%; opacity:0; border:0; font-size:16px; cursor:pointer;}
 .datebar input[type=date]{flex:1; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-sm); padding:9px 10px; font-size:16px; font-family:var(--font-body); color:var(--ink);}
+#addEvalBtn{white-space:nowrap; flex-shrink:0;}
 .smallbtn{border:1px solid var(--border); background:var(--surface); border-radius:999px; padding:8px 13px; font-size:12.5px; font-weight:600; cursor:pointer; white-space:nowrap;}
 .smallbtn:active{background:var(--surface-2);}
 
@@ -118,6 +119,7 @@ input,button,textarea{color:inherit;}
 .chip.j{background:var(--info-soft); color:var(--info);}
 
 .roster{display:flex; flex-direction:column; gap:8px;}
+@media (min-width:900px){ .roster{display:grid; grid-template-columns:1fr 1fr; gap:8px 12px;} }
 .roster-row{background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-sm); padding:10px 12px; display:flex; align-items:center; gap:10px; box-shadow:var(--shadow);}
 .roster-row .rr-name{flex:1; font-size:14px; font-weight:500; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer;}
 .att-buttons{display:flex; gap:10px; flex-shrink:0;}
@@ -130,7 +132,12 @@ input,button,textarea{color:inherit;}
 
 .notas-row{background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-sm); padding:11px 12px; display:flex; align-items:center; gap:10px; cursor:pointer; box-shadow:var(--shadow);}
 .notas-row:active{background:var(--surface-2);}
-.notas-row .nr-name{flex:1; font-size:14px; font-weight:500; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.notas-row .nr-name{flex:1; font-size:14px; font-weight:500; min-width:0; display:flex; align-items:center; gap:6px; flex-wrap:wrap; line-height:1.3;}
+.notas-row .nr-n{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:100%;}
+input[type=number]{-moz-appearance:textfield; appearance:textfield;}
+input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none; margin:0;}
+.tabs-scroll{scrollbar-width:none;} .tabs-scroll::-webkit-scrollbar{display:none;}
+.tabs-scroll .tab{flex:0 0 auto; white-space:nowrap; padding-left:14px; padding-right:14px;}
 .pill{font-size:11px; font-weight:600; padding:3px 9px; border-radius:999px; white-space:nowrap; flex-shrink:0;}
 .pill.good{background:var(--good-soft); color:var(--good);}
 .pill.warn{background:var(--warn-soft); color:var(--warn);}
@@ -160,7 +167,7 @@ input,button,textarea{color:inherit;}
 
 .nota{display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 0; border-top:1px solid var(--border);}
 .nota:first-of-type{border-top:none; padding-top:0;}
-.nota .nota-label{font-size:12px; color:var(--ink-muted); width:52px; flex-shrink:0; font-weight:500;}
+.nota .nota-label{font-size:12px; color:var(--ink-muted); width:76px; line-height:1.35; flex-shrink:0; font-weight:500;}
 .field{display:flex; flex-direction:column; gap:2px; align-items:center;}
 .field label{font-size:9.5px; color:var(--ink-faint); font-weight:700; letter-spacing:.04em;}
 .field input{width:44px; height:36px; text-align:center; border:1px solid var(--border); border-radius:8px; background:var(--surface-2); font-family:var(--font-mono); font-size:16px; font-weight:600; color:var(--ink);}
@@ -215,9 +222,12 @@ input,button,textarea{color:inherit;}
 .pend-btn{border:1px solid var(--warn); cursor:pointer; font-family:inherit;}
 .pend-btn.on{background:var(--warn); color:#fff;}
 .eje-resumen{display:flex; gap:6px; flex-wrap:wrap;}
+.aus-tag{color:var(--warn); font-weight:700; font-size:11px;}
 .hint{font-size:11.5px; color:var(--ink-faint);}
 .eval-editor{gap:10px;}
 .ee-l{display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--ink-muted);}
+.ee-l .datefield{flex:none; width:100%; box-sizing:border-box;}
+.ee-l .datefield input{padding:0; border:0; background:transparent;}
 .ee-l input,.ee-l select{border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface-2); color:var(--ink); font-size:16px; padding:9px 10px;}
 .ee-btns{display:flex; gap:8px; flex-wrap:wrap;}
 .tabla-wrap{overflow:auto; max-height:70vh; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface); -webkit-overflow-scrolling:touch; container-type:inline-size;}
@@ -608,7 +618,7 @@ function renderGroup(gid){
   html.push('<div class="content">');
   html.push('<div class="stat-row">'+
     '<div class="stat"><div class="stat-num">'+n+'</div><div class="stat-label">Alumnos</div></div>'+
-    '<div class="stat"><div class="stat-num">'+aprobados+'/'+n+'</div><div class="stat-label">4 ejes aprobados</div></div>'+
+    '<div class="stat"><div class="stat-num">'+aprobados+'/'+n+'</div><div class="stat-label">Con los 4 ejes aprobados</div></div>'+
     '</div>');
   html.push('<div class="action-grid">'+
     '<div class="action-tile" data-nav="'+esc(JSON.stringify({view:'attendance',gid:gid,tab:'take'}))+'">'+ICONS.check+'<div><div class="at-label">Asistencia</div><div class="at-sub">Tomar lista de hoy</div></div></div>'+
@@ -717,7 +727,7 @@ function fmtFechaCorta(iso){
 function ejeResumenHtml(g){
   const ok=g.students.filter(st=>studentEjesAprobados(g,st)===EJES_N).length;
   const pend=g.students.filter(st=>pendientesRendir(g,st).length).length;
-  return '<div class="eje-resumen"><span class="pill '+(ok===g.students.length&&ok>0?'good':'faint')+'">4 ejes aprobados: '+ok+'/'+g.students.length+'</span>'+
+  return '<div class="eje-resumen"><span class="pill '+(ok===g.students.length&&ok>0?'good':'faint')+'">Con los 4 ejes aprobados: '+ok+'/'+g.students.length+'</span>'+
     (pend||soloPend?'<button class="pill warn pend-btn'+(soloPend?' on':'')+'" id="soloPendBtn">'+(soloPend?'✓ ':'')+'Pendientes de rendir: '+pend+'</button>':'')+'</div>';
 }
 function renderEvalEditor(g){
@@ -806,7 +816,7 @@ function renderNotas(gid, tab){
     if(!evs.length){ html.push('<div class="empty-state">Todavía no hay evaluaciones. Agregalas en la pestaña Tabla.</div>'); }
     else {
       if(!quickEval || !evs.some(e=>e.id===quickEval)) quickEval=evs[0].id;
-      html.push('<div class="tabs" style="overflow-x:auto;">'+evs.map(e=>'<button class="tab'+(quickEval===e.id?' active':'')+'" data-quickeval="'+esc(e.id)+'">'+esc(evalLabel(g,e))+(e.eje==null?'':' · Eje '+(e.eje+1))+'</button>').join('')+'</div>');
+      html.push('<div class="tabs tabs-scroll" style="overflow-x:auto;">'+evs.map(e=>'<button class="tab'+(quickEval===e.id?' active':'')+'" data-quickeval="'+esc(e.id)+'">'+esc(evalLabel(g,e))+(e.eje==null?'':' · Eje '+(e.eje+1))+'</button>').join('')+'</div>');
       html.push(renderSearch('Buscar alumno…'));
       const students=filterStudents(g.students).filter(st=>!soloPend||pendientesRendir(g,st).length);
       html.push('<div class="roster">');
@@ -837,7 +847,7 @@ function renderNotas(gid, tab){
       else if(tones.includes('warn')) tone='warn';
       const dots=estados.map(x=>'<span class="dot dot-'+x.tone+(x.aus?' dot-aus':'')+'" title="'+esc(x.label)+'"></span>').join('');
       html.push('<div class="notas-row" data-nav="'+esc(JSON.stringify({view:'student',gid:gid,sid:st.id}))+'">'+
-        '<div class="nr-name">'+esc(st.name)+(()=>{ const pr=pendientesRendir(g,st); return pr.length?' <span class="pill warn">Aus '+pr.map(e=>esc(evalLabel(g,e))).join(', ')+'</span>':''; })()+'</div><div class="eje-dots">'+dots+'</div><span class="pill '+tone+'">'+esc(label)+'</span>'+ICONS.chev+'</div>');
+        '<div class="nr-name"><span class="nr-n">'+esc(st.name)+'</span>'+(()=>{ const pr=pendientesRendir(g,st); return pr.length?' <span class="pill warn">Aus '+pr.map(e=>esc(evalLabel(g,e))).join(', ')+'</span>':''; })()+'</div><div class="eje-dots">'+dots+'</div><span class="pill '+tone+'">'+esc(label)+'</span>'+ICONS.chev+'</div>');
     });
     html.push('</div>');
     if(students.length===0) html.push('<div class="empty-state">Sin resultados.</div>');
@@ -885,7 +895,7 @@ function renderStudent(gid,sid){
       const aus=ausenteEseDia(gid,s,e)&&ev.n==null;
       const showR1 = ev.n!=null && ev.n<7;
       const showR2 = showR1 && ev.r1!=null && ev.r1<7;
-      html.push('<div class="nota"><div class="nota-label">'+esc(evalLabel(g,e))+'<br><span class="hint">'+esc(fmtFechaCorta(e.fecha))+(ausenteEseDia(gid,s,e)?' · faltó ese día':'')+'</span></div>'+
+      html.push('<div class="nota"><div class="nota-label">'+esc(evalLabel(g,e))+'<br><span class="hint">'+esc(fmtFechaCorta(e.fecha))+(ausenteEseDia(gid,s,e)?'<br><b class="aus-tag">Faltó ese día</b>':'')+'</span></div>'+
         notaField(sid,e.id,'n',ev.n,aus)+
         (showR1?notaField(sid,e.id,'r1',ev.r1):'')+
         (showR2?notaField(sid,e.id,'r2',ev.r2):'')+
@@ -902,7 +912,7 @@ function renderStudent(gid,sid){
       const ev=getNota(s,e.id), vs=evalStatus(ev);
       const aus=ausenteEseDia(gid,s,e)&&ev.n==null;
       const showR1 = ev.n!=null && ev.n<7, showR2 = showR1 && ev.r1!=null && ev.r1<7;
-      html.push('<div class="nota"><div class="nota-label">'+esc(evalLabel(g,e))+'<br><span class="hint">'+esc(fmtFechaCorta(e.fecha))+(aus?' · faltó ese día':'')+'</span></div>'+
+      html.push('<div class="nota"><div class="nota-label">'+esc(evalLabel(g,e))+'<br><span class="hint">'+esc(fmtFechaCorta(e.fecha))+(aus?'<br><b class="aus-tag">Faltó ese día</b>':'')+'</span></div>'+
         notaField(sid,e.id,'n',ev.n,aus)+(showR1?notaField(sid,e.id,'r1',ev.r1):'')+(showR2?notaField(sid,e.id,'r2',ev.r2):'')+
         '<span class="pill '+(aus?'warn':vs.tone)+'" style="margin-left:auto;">'+(aus?'Aus':esc(vs.label))+'</span></div>');
     });
