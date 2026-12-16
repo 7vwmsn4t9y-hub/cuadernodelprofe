@@ -270,7 +270,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js";
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
-  doc, getDoc, setDoc, collection, getDocs, onSnapshot, query, orderBy, limit
+  doc, getDoc, setDoc, deleteDoc, collection, getDocs, onSnapshot, query, orderBy, limit
 } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -464,6 +464,25 @@ const Store=(function(){
     delete attFechaCache[gid+'|'+date];
     try{ await setDoc(attDocRef(gid,date), payload); }catch(e){ console.error('save attendance failed', e); }
   }
+  // Deja el ciclo activo como recién creado: sin notas, sin fechas ni ejes en las evaluaciones y sin asistencia.
+  // No toca los cursos de otros ciclos (2026) ni las listas de alumnos.
+  async function limpiarCicloActivo(){
+    let n=0;
+    for(const g of Object.values(groups)){
+      if((g.ciclo||'')!==CICLO_ACTIVO) continue;
+      const lista=await listAttendance(g.id);
+      for(const a of lista){ try{ await deleteDoc(attDocRef(g.id,a.date)); }catch(e){ console.error('delete att failed', e); } }
+      const copia=JSON.parse(JSON.stringify(g));
+      copia.evaluaciones=[];
+      for(let ei=0; ei<EJES_N; ei++) for(let vi=0; vi<EVALS_POR_EJE; vi++) copia.evaluaciones.push({id:'e'+(ei+1)+'-'+(vi+1), nombre:'E'+(ei*EVALS_POR_EJE+vi+1), eje:null, fecha:null});
+      copia.ejesLibres=true;
+      copia.students.forEach(st=>{ st.notas={}; });
+      await saveGroup(copia);
+      n++;
+    }
+    Object.keys(attFechaCache).forEach(k=>delete attFechaCache[k]);
+    return n;
+  }
   async function listAttendance(gid){
     try{
       const q=query(attColRef(gid), orderBy('date','desc'), limit(400));
@@ -498,7 +517,7 @@ const Store=(function(){
       }
     }
   }
-  return {init,getGroups,getGroup,saveGroup,getAttendance,saveAttendance,listAttendance,onChange,exportAll,importAll};
+  return {init,getGroups,getGroup,saveGroup,getAttendance,saveAttendance,listAttendance,onChange,exportAll,importAll,limpiarCicloActivo};
 })();
 
 /* ---------------- Icons ---------------- */
@@ -980,7 +999,7 @@ function renderBackup(){
   html.push('<div class="content">');
   html.push('<div class="note-box">Tus datos ahora se guardan en la nube (Firebase) y se sincronizan solos entre todos tus dispositivos con esta misma cuenta. Igual conviene hacer una copia de vez en cuando, por las dudas.</div>');
   html.push('<div class="card"><div class="card-title">Exportar copia</div><button class="primarybtn" id="exportBtn">Exportar / compartir</button>'+
-    '<div class="fi-label" style="margin-top:6px;">Resumen semanal (solo ciclo '+CICLO_ACTIVO+'): estado por curso, ejes, pendientes y asistencia.</div><button class="smallbtn" id="exportClaudeBtn2">Exportar para Claude</button>'+
+    '<div class="hint" style="margin-top:6px;">Resumen semanal (solo ciclo '+CICLO_ACTIVO+'): estado por curso, ejes, pendientes y asistencia.</div><button class="smallbtn" id="exportClaudeBtn2">Exportar para Claude</button>'+
     (backupMsg?'<div class="backup-textarea" style="white-space:pre-wrap; font-family:var(--font-body); font-size:12.5px;">'+esc(backupMsg)+'</div>':'')+
     '<textarea class="backup-textarea" id="exportText" readonly style="display:none;"></textarea>'+
     '<button class="smallbtn" id="copyExportBtn" style="display:none;">Copiar texto</button>'+
@@ -992,6 +1011,9 @@ function renderBackup(){
     '<textarea class="backup-textarea" id="importText" placeholder="Pegá acá el contenido exportado"></textarea>'+
     '<button class="smallbtn" id="importTextBtn">Restaurar desde texto</button>'+
     '</div>');
+  html.push('<div class="card"><div class="card-title">Datos de prueba '+CICLO_ACTIVO+'</div>'+
+    '<div class="note-box">Borra las notas, evaluaciones y asistencia de los cursos '+CICLO_ACTIVO+' y los deja como nuevos. Mantiene los cursos y las listas de alumnos. No toca el archivo 2026.</div>'+
+    '<button class="smallbtn" id="clearCicloBtn" style="color:var(--bad); align-self:flex-start;">Limpiar datos de prueba '+CICLO_ACTIVO+'</button></div>');
   html.push('<div class="card"><div class="card-title">Sesión</div><button class="ghostbtn" id="logoutBtn" style="align-self:flex-start;">Cerrar sesión en este dispositivo</button></div>');
   html.push('</div>');
   return html.join('');
@@ -1163,6 +1185,11 @@ document.addEventListener('click', function(e){
     return;
   }
 
+  if(e.target.id==='clearCicloBtn'){
+    if(!confirm('Se borran todas las notas, evaluaciones y la asistencia de los cursos '+CICLO_ACTIVO+'. El archivo 2026 no se toca. ¿Continuar?')) return;
+    Store.limpiarCicloActivo().then(n=>{ toast('Listo: '+n+' cursos limpios'); nav({view:'home'}); }).catch(err=>{ console.error(err); alert('No se pudo limpiar.'); });
+    return;
+  }
   if(e.target.id==='exportBtn'){ doExport(); return; }
   if(e.target.id==='exportClaudeBtn' || e.target.id==='exportClaudeBtn2'){ doExportClaude(); return; }
   if(e.target.id==='copyExportBtn'){
